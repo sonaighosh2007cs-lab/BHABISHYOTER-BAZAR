@@ -1,0 +1,533 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Baloo Da 2", "Hind Siliguri", system-ui, sans-serif;
+  --font-body: "Hind Siliguri", system-ui, sans-serif;
+  --color-ink: #2b1f1a;
+  --color-parchment: #fff6e6;
+  --color-parchment-deep: #f4e2c2;
+  --color-wood: #6e4128;
+  --color-wood-dark: #472817;
+  --color-marigold: #f59e0b;
+  --color-terracotta: #d45b38;
+  --color-teal-kurta: #0f766e;
+  --color-gold: #eab308;
+}
+
+:root {
+  color-scheme: light;
+  font-family: "Hind Siliguri", system-ui, -apple-system, sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.font-display {
+  font-family: "Baloo Da 2", "Hind Siliguri", system-ui, sans-serif;
+}
+
+.font-body {
+  font-family: "Hind Siliguri", system-ui, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp cartoon signboard borders & shadows */
+.board-card {
+  background: #fff7ea;
+  border: 2.5px solid #2b1f1a;
+  box-shadow: 0 4px 0 #2b1f1a;
+}
+
+.board-card-soft {
+  background: rgba(255, 247, 234, 0.94);
+  border: 2px solid #2b1f1a;
+  box-shadow: 0 3px 0 rgba(43, 31, 26, 0.85);
+}
+
+.game-btn {
+  border: 2.5px solid #2b1f1a;
+  box-shadow: 0 3.5px 0 #2b1f1a;
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 120ms cubic-bezier(0.16, 1, 0.3, 1), opacity 150ms ease;
+}
+
+.game-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 4.5px 0 #2b1f1a;
+}
+
+.game-btn:active:not(:disabled) {
+  transform: translateY(2.5px);
+  box-shadow: 0 1px 0 #2b1f1a;
+}
+
+.game-btn:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+.game-btn:focus-visible,
+button:focus-visible {
+  outline: 3px solid #f59e0b;
+  outline-offset: 2px;
+}
+
+/* Scenery & Ambient Animations */
+@keyframes cloudDrift {
+  0% {
+    transform: translateX(-180px);
+  }
+  100% {
+    transform: translateX(1380px);
+  }
+}
+
+@keyframes birdFly {
+  0% {
+    transform: translateX(-80px) translateY(0);
+  }
+  25% {
+    transform: translateX(280px) translateY(-10px);
+  }
+  50% {
+    transform: translateX(640px) translateY(6px);
+  }
+  75% {
+    transform: translateX(980px) translateY(-8px);
+  }
+  100% {
+    transform: translateX(1320px) translateY(0);
+  }
+}
+
+@keyframes wingFlap {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.25);
+  }
+}
+
+@keyframes walkStep {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.5px);
+  }
+}
+
+@keyframes steamRise {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.7);
+  }
+  30% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-22px) scale(1.25);
+  }
+}
+
+@keyframes lightsSway {
+  0%,
+  100% {
+    transform: rotate(-1.2deg);
+  }
+  50% {
+    transform: rotate(1.2deg);
+  }
+}
+
+@keyframes lightTwinkle {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes rainFall {
+  0% {
+    transform: translateY(-10vh) translateX(0);
+  }
+  100% {
+    transform: translateY(110vh) translateX(-48px);
+  }
+}
+
+@keyframes lampFlicker {
+  0%,
+  100% {
+    opacity: 0.14;
+  }
+  20% {
+    opacity: 0.05;
+  }
+  40% {
+    opacity: 0.25;
+  }
+  65% {
+    opacity: 0.06;
+  }
+  85% {
+    opacity: 0.2;
+  }
+}
+
+/* Character Expression Animations */
+@keyframes charIdle {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+  50% {
+    transform: translateY(-2.5px) scaleY(1.015);
+  }
+}
+
+@keyframes charThink {
+  0%,
+  100% {
+    transform: rotate(-2deg) translateY(0);
+  }
+  50% {
+    transform: rotate(2.5deg) translateY(-3px);
+  }
+}
+
+@keyframes charHappy {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  30% {
+    transform: translateY(-10px) scale(1.04, 0.98);
+  }
+  55% {
+    transform: translateY(-3px) scale(0.99, 1.02);
+  }
+}
+
+@keyframes charSad {
+  0%,
+  100% {
+    transform: translateY(2px) rotate(-1deg);
+  }
+  50% {
+    transform: translateY(4px) rotate(1deg);
+  }
+}
+
+@keyframes charSurprised {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  25% {
+    transform: translateY(-11px) scale(1.06);
+  }
+  55% {
+    transform: translateY(-4px) scale(0.98);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes eyeBlink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  96% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes bubblePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.7) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes coinFloatUp {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.75);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(-8px) scale(1.1);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(-34px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-48px) scale(0.9);
+  }
+}
+
+@keyframes petalFall {
+  0% {
+    transform: translateY(-10vh) rotate(0deg) translateX(0);
+    opacity: 0.95;
+  }
+  50% {
+    transform: translateY(50vh) rotate(180deg) translateX(28px);
+  }
+  100% {
+    transform: translateY(112vh) rotate(360deg) translateX(-18px);
+    opacity: 0.7;
+  }
+}
+
+@keyframes modalIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes cardReveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.65) rotateY(70deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotateY(0deg);
+  }
+}
+
+@keyframes charLaugh {
+  0%, 100% { transform: translateY(0) rotate(0deg) scale(1); }
+  20% { transform: translateY(-6px) rotate(-4deg) scale(1.03); }
+  40% { transform: translateY(0) rotate(3deg) scale(0.99); }
+  60% { transform: translateY(-7px) rotate(-3deg) scale(1.04); }
+  80% { transform: translateY(-1px) rotate(2deg) scale(1); }
+}
+
+@keyframes charCry {
+  0%, 100% { transform: translateY(2px) rotate(-1.5deg); }
+  25% { transform: translateY(4px) rotate(1.5deg); }
+  50% { transform: translateY(2px) rotate(-2deg); }
+  75% { transform: translateY(5px) rotate(1.5deg); }
+}
+
+@keyframes charAngry {
+  0%, 100% { transform: translateX(0) scale(1.02); }
+  20% { transform: translateX(-3px) rotate(-2deg) scale(1.04); }
+  40% { transform: translateX(3px) rotate(2deg) scale(1.04); }
+  60% { transform: translateX(-2.5px) rotate(-1.5deg) scale(1.03); }
+  80% { transform: translateX(2.5px) rotate(1.5deg) scale(1.03); }
+}
+
+@keyframes birdFlyRL {
+  0% { transform: translateX(1320px) translateY(0) scaleX(-1); }
+  30% { transform: translateX(920px) translateY(-9px) scaleX(-1); }
+  65% { transform: translateX(460px) translateY(7px) scaleX(-1); }
+  100% { transform: translateX(-110px) translateY(-2px) scaleX(-1); }
+}
+
+@keyframes customerCoinArc {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.75);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, -12px) scale(1.1);
+  }
+  85% {
+    opacity: 1;
+    transform: translate(-50%, -52px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -68px) scale(0.8);
+  }
+}
+
+/* Purely horizontal cloud drift and bird flap (never vertical orbital transforms) */
+.anim-cloud-1 {
+  animation: cloudDrift 68s linear infinite;
+}
+.anim-cloud-2 {
+  animation: cloudDrift 92s linear infinite;
+  animation-delay: -32s;
+}
+.anim-cloud-3 {
+  animation: cloudDrift 110s linear infinite;
+  animation-delay: -70s;
+}
+.anim-bird-1 {
+  animation: birdFly 24s linear infinite;
+}
+.anim-bird-2 {
+  animation: birdFly 31s linear infinite;
+  animation-delay: -13s;
+}
+.anim-bird-rl {
+  animation: birdFlyRL 29s linear infinite;
+  animation-delay: -9s;
+}
+.anim-wing {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wingFlap 0.45s ease-in-out infinite;
+}
+.anim-step {
+  animation: walkStep 0.45s ease-in-out infinite;
+}
+.anim-steam {
+  animation: steamRise 2.4s ease-out infinite;
+}
+.anim-sway {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: lightsSway 4.8s ease-in-out infinite;
+}
+.anim-twinkle {
+  animation: lightTwinkle 1.8s ease-in-out infinite;
+}
+.anim-rain {
+  animation: rainFall 0.72s linear infinite;
+}
+.anim-flicker {
+  animation: lampFlicker 3.2s steps(1, end) infinite;
+}
+
+.anim-char-idle {
+  transform-origin: center bottom;
+  animation: charIdle 2.9s ease-in-out infinite;
+}
+.anim-char-thinking {
+  transform-origin: center bottom;
+  animation: charThink 1.8s ease-in-out infinite;
+}
+.anim-char-happy {
+  transform-origin: center bottom;
+  animation: charHappy 0.85s ease-in-out infinite;
+}
+.anim-char-sad {
+  transform-origin: center bottom;
+  animation: charSad 2.1s ease-in-out infinite;
+}
+.anim-char-surprised {
+  transform-origin: center bottom;
+  animation: charSurprised 0.65s ease-out 1 both;
+}
+.anim-char-laugh {
+  transform-origin: center bottom;
+  animation: charLaugh 0.65s ease-in-out infinite;
+}
+.anim-char-cry {
+  transform-origin: center bottom;
+  animation: charCry 0.72s ease-in-out infinite;
+}
+.anim-char-angry {
+  transform-origin: center bottom;
+  animation: charAngry 0.42s ease-in-out infinite;
+}
+.anim-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: eyeBlink 4.6s ease-in-out infinite;
+}
+.anim-bubble {
+  animation: bubblePop 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.anim-coin-pop {
+  animation: coinFloatUp 1.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.anim-coin-arc {
+  animation: customerCoinArc 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.anim-modal {
+  animation: modalIn 190ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.anim-reveal {
+  animation: cardReveal 280ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.anim-petal {
+  animation: petalFall linear infinite;
+}
+
+/* Thin custom scrollbars inside drawers/modals */
+.market-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.market-scroll::-webkit-scrollbar-track {
+  background: rgba(43, 31, 26, 0.08);
+  border-radius: 99px;
+}
+.market-scroll::-webkit-scrollbar-thumb {
+  background: rgba(110, 65, 40, 0.45);
+  border-radius: 99px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-cloud-1,
+  .anim-cloud-2,
+  .anim-cloud-3,
+  .anim-bird-1,
+  .anim-bird-2,
+  .anim-bird-rl,
+  .anim-wing,
+  .anim-step,
+  .anim-steam,
+  .anim-sway,
+  .anim-twinkle,
+  .anim-rain,
+  .anim-flicker,
+  .anim-char-idle,
+  .anim-char-thinking,
+  .anim-char-happy,
+  .anim-char-sad,
+  .anim-char-surprised,
+  .anim-char-laugh,
+  .anim-char-cry,
+  .anim-char-angry,
+  .anim-blink,
+  .anim-petal {
+    animation: none !important;
+  }
+}
+
+.reduced-motion *,
+.reduced-motion *::before,
+.reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
