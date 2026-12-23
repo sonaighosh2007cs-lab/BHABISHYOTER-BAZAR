@@ -391,22 +391,49 @@ export const WeatherCanvas: React.FC<WeatherCanvasProps> = ({
         ctx.stroke();
       }
 
-      // === 7. Snowfall ===
-      if (cur.snow > 0.04 && !reducedRef.current) {
-        const activeFlakes = Math.floor(maxFlakes * cur.snow);
-        ctx.fillStyle = 'rgba(244, 249, 255, 0.85)';
+      // === 7. Gentle Continuous Christmas Snowfall (lightweight & mobile-friendly) ===
+      const christmasSnowIntensity = Math.max(isMobile ? 0.58 : 0.64, cur.snow);
+      if (!reducedRef.current) {
+        const activeFlakes = Math.floor(maxFlakes * christmasSnowIntensity);
         for (let i = 0; i < activeFlakes; i++) {
           const f = flakes[i];
-          f.y += f.speed * dt;
-          f.x += (Math.sin(elapsed * 1.1 + f.phase) * f.drift - cur.wind * 75) * dt;
+          f.y += f.speed * 0.85 * dt;
+          f.x += (Math.sin(elapsed * 0.95 + f.phase) * f.drift - (cur.wind * 42 + 8)) * dt;
           if (f.y > 685) {
-            f.y = -12 - Math.random() * 40;
-            f.x = viewX + Math.random() * (viewW + 200) - 80;
+            f.y = -14 - Math.random() * 40;
+            f.x = viewX + Math.random() * (viewW + 220) - 80;
           }
           if (f.x < viewX - 140) f.x += viewW + 260;
-          ctx.beginPath();
-          ctx.arc(toScreenX(f.x), toScreenY(f.y), f.r * scale, 0, Math.PI * 2);
-          ctx.fill();
+          const sx = toScreenX(f.x);
+          const sy = toScreenY(f.y);
+          const sr = f.r * scale;
+
+          // Every 7th flake renders as a crisp delicate 6-point star snowflake
+          if (i % 7 === 0 && sr >= 2.2) {
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.rotate(elapsed * 0.45 + f.phase);
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
+            ctx.lineWidth = Math.max(0.85, sr * 0.34);
+            ctx.lineCap = 'round';
+            const arm = sr * 1.65;
+            ctx.beginPath();
+            for (let a = 0; a < 3; a++) {
+              const ang = (a * Math.PI) / 3;
+              const cx = Math.cos(ang) * arm;
+              const cy = Math.sin(ang) * arm;
+              ctx.moveTo(-cx, -cy);
+              ctx.lineTo(cx, cy);
+            }
+            ctx.stroke();
+            ctx.restore();
+          } else {
+            const alpha = i % 3 === 0 ? 0.9 : 0.68;
+            ctx.fillStyle = `rgba(248, 252, 255, ${alpha})`;
+            ctx.beginPath();
+            ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       }
 

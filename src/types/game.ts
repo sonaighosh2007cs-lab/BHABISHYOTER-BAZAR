@@ -474,7 +474,7 @@ export const BASIC_POWERS: Record<BasicPowerId, BasicPowerDef> = {
   chor: {
     id: 'chor',
     name: 'চোর',
-    shortDesc: 'একজনের এখন পর্যন্ত মোট অর্জিত ইনকামের ২৫% চুরি করুন (বর্তমান ব্যালেন্স নয়)। (২টি লাভজনক রাউন্ডে রিফিল)',
+    shortDesc: 'একজনের বর্তমান ব্যালেন্সের ২৫% (₹১৫০ বা কম হলে) অথবা ৫০% (₹১৫০-এর বেশি হলে) চুরি করুন। (২টি লাভজনক রাউন্ডে রিফিল)',
     needsTarget: true,
     needsItem: false,
     timing: 'pre_lock',
@@ -674,6 +674,31 @@ export function percentOfPaise(amountPaise: number, percent: number): number {
   const abs = Math.abs(safe);
   const res = Math.floor((abs * percent + 50) / 100);
   return safe < 0 ? -res : res;
+}
+
+/**
+ * Thief (চোর) steal calculation from the victim's current balance (in integer paise):
+ * - Current balance <= ₹150 (15000 paise) -> 25%
+ * - Current balance > ₹150 (15000 paise) -> 50%
+ * Exact boundary: ₹150.00 belongs to the 25% tier (₹37.50).
+ */
+export const THIEF_HIGH_BALANCE_THRESHOLD_PAISE = 15000;
+
+export function calculateThiefStealFromPaise(currentBalancePaise: number): {
+  currentBalancePaise: number;
+  percentage: 25 | 50;
+  stolenPaise: number;
+  remainingPaise: number;
+} {
+  const safeBalancePaise = Math.max(0, Math.round(currentBalancePaise));
+  const percentage: 25 | 50 = safeBalancePaise > THIEF_HIGH_BALANCE_THRESHOLD_PAISE ? 50 : 25;
+  const stolenPaise = Math.min(safeBalancePaise, percentOfPaise(safeBalancePaise, percentage));
+  return {
+    currentBalancePaise: safeBalancePaise,
+    percentage,
+    stolenPaise,
+    remainingPaise: safeBalancePaise - stolenPaise,
+  };
 }
 
 /**

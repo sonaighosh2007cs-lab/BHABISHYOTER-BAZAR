@@ -327,11 +327,11 @@ export function aiDecideBasicPower(
 
   if (ai.basicPower === 'chor') {
     if (targets.length === 0) return { useBasic: false };
-    const earnedMap: Partial<Record<PlayerId, number>> = snap.publicTotalEarned ?? {};
+    const coinsMap = snap.publicCoins;
     const richest = [...targets].sort(
-      (a, b) => (earnedMap[b] ?? 0) - (earnedMap[a] ?? 0) || (snap.publicCoins[b] ?? 0) - (snap.publicCoins[a] ?? 0)
+      (a, b) => (coinsMap[b] ?? 0) - (coinsMap[a] ?? 0)
     )[0];
-    if ((earnedMap[richest] ?? 0) < 4) return { useBasic: false };
+    if ((coinsMap[richest] ?? 0) <= 0) return { useBasic: false };
     return {
       useBasic: true,
       targetId: richest,

@@ -445,9 +445,75 @@ class MarketAudioEngine {
   }
 
   public playSteal(): void {
-    this.playTone(300, 0.12, 'sawtooth', 0.16, 0, 460);
-    this.playTone(620, 0.1, 'triangle', 0.18, 0.11, 290);
-    this.playCoin(2);
+    try {
+      this.unlock();
+      this.playTone(300, 0.12, 'sawtooth', 0.14, 0, 460);
+      this.playTone(620, 0.1, 'triangle', 0.16, 0.1, 290);
+      this.playCoin(2);
+    } catch {
+      // ignore audio failures so gameplay/transactions continue
+    }
+  }
+
+  /**
+   * Mischievous synthesized "হিহিহি" (hi-hi-hi) laugh SFX for the Thief.
+   * Pure Web Audio sound effect — no spoken voice dialogue.
+   */
+  public playThiefLaugh(): void {
+    try {
+      this.unlock();
+      if (!this.ctx || !this.sfxGain || this.sfxMuted || this.volume <= 0.01) return;
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      const bursts = [
+        { t: 0.0, f1: 620, f2: 790, dur: 0.085, gain: 0.2 },
+        { t: 0.105, f1: 670, f2: 850, dur: 0.085, gain: 0.22 },
+        { t: 0.21, f1: 650, f2: 820, dur: 0.085, gain: 0.21 },
+        { t: 0.315, f1: 700, f2: 880, dur: 0.09, gain: 0.2 },
+        { t: 0.425, f1: 600, f2: 520, dur: 0.12, gain: 0.16 },
+      ];
+      bursts.forEach((b) => {
+        if (!this.ctx || !this.sfxGain) return;
+        const start = this.ctx.currentTime + b.t;
+        const osc = this.ctx.createOscillator();
+        const overtone = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const env = this.ctx.createGain();
+
+        osc.type = 'triangle';
+        overtone.type = 'sine';
+        osc.frequency.setValueAtTime(b.f1, start);
+        osc.frequency.exponentialRampToValueAtTime(b.f2, start + b.dur * 0.55);
+        osc.frequency.exponentialRampToValueAtTime(b.f1 * 0.94, start + b.dur);
+        overtone.frequency.setValueAtTime(b.f1 * 2, start);
+        overtone.frequency.exponentialRampToValueAtTime(b.f2 * 1.9, start + b.dur * 0.55);
+
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1280, start);
+        filter.Q.setValueAtTime(1.4, start);
+
+        env.gain.setValueAtTime(0.001, start);
+        env.gain.exponentialRampToValueAtTime(b.gain, start + 0.018);
+        env.gain.exponentialRampToValueAtTime(0.001, start + b.dur);
+
+        const overGain = this.ctx.createGain();
+        overGain.gain.setValueAtTime(0.35, start);
+
+        osc.connect(filter);
+        overtone.connect(overGain);
+        overGain.connect(filter);
+        filter.connect(env);
+        env.connect(this.sfxGain);
+
+        osc.start(start);
+        overtone.start(start);
+        osc.stop(start + b.dur + 0.02);
+        overtone.stop(start + b.dur + 0.02);
+      });
+    } catch {
+      // ignore audio failures so gameplay/transactions continue
+    }
   }
 
   public playBlock(): void {

@@ -510,6 +510,180 @@ button:focus-visible {
   animation: musicIconGlow 1.9s ease-in-out infinite;
 }
 
+/* === Christmas & Winter Theme Background Animations === */
+@keyframes santaSleighFly {
+  0% {
+    transform: translate3d(-440px, 84px, 0) rotate(-1.5deg);
+    opacity: 0;
+  }
+  3% {
+    opacity: 1;
+  }
+  15% {
+    transform: translate3d(80px, 56px, 0) rotate(-2deg);
+  }
+  28% {
+    transform: translate3d(520px, 44px, 0) rotate(0.5deg);
+  }
+  42% {
+    transform: translate3d(1020px, 58px, 0) rotate(2deg);
+  }
+  54% {
+    transform: translate3d(1560px, 38px, 0) rotate(-1deg);
+    opacity: 1;
+  }
+  57%,
+  100% {
+    transform: translate3d(1640px, 34px, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes santaBob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes horseGallopA {
+  0%,
+  100% {
+    transform: rotate(-18deg);
+  }
+  50% {
+    transform: rotate(22deg);
+  }
+}
+
+@keyframes horseGallopB {
+  0%,
+  100% {
+    transform: rotate(20deg);
+  }
+  50% {
+    transform: rotate(-20deg);
+  }
+}
+
+@keyframes santaWave {
+  0%,
+  100% {
+    transform: rotate(-8deg);
+  }
+  50% {
+    transform: rotate(16deg);
+  }
+}
+
+@keyframes xmasTwinkle {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes xmasStarGlow {
+  0%,
+  100% {
+    opacity: 0.78;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes xmasBellSwing {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes stardustDrift {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateX(0) scale(0.85);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translateX(-8px) scale(1.15);
+  }
+}
+
+@keyframes auroraShimmer {
+  0%,
+  100% {
+    opacity: 0.22;
+    transform: translateX(-18px);
+  }
+  50% {
+    opacity: 0.42;
+    transform: translateX(18px);
+  }
+}
+
+.anim-santa-fly {
+  will-change: transform, opacity;
+  animation: santaSleighFly 30s linear infinite;
+  animation-delay: -3s;
+}
+.anim-santa-bob {
+  animation: santaBob 1.9s ease-in-out infinite;
+}
+.anim-horse-leg-a {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: horseGallopA 0.58s ease-in-out infinite;
+}
+.anim-horse-leg-b {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: horseGallopB 0.58s ease-in-out infinite;
+}
+.anim-santa-wave {
+  transform-box: fill-box;
+  transform-origin: left bottom;
+  animation: santaWave 1.4s ease-in-out infinite;
+}
+.anim-xmas-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: xmasTwinkle 2.1s ease-in-out infinite;
+}
+.anim-xmas-star {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: xmasStarGlow 2.6s ease-in-out infinite;
+}
+.anim-xmas-bell {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: xmasBellSwing 3.4s ease-in-out infinite;
+}
+.anim-stardust {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stardustDrift 1.4s ease-in-out infinite;
+}
+.anim-aurora {
+  animation: auroraShimmer 14s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .anim-cloud-1,
   .anim-cloud-2,
@@ -534,7 +708,17 @@ button:focus-visible {
   .anim-char-angry,
   .anim-blink,
   .anim-petal,
-  .anim-music-glow {
+  .anim-music-glow,
+  .anim-santa-fly,
+  .anim-santa-bob,
+  .anim-horse-leg-a,
+  .anim-horse-leg-b,
+  .anim-santa-wave,
+  .anim-xmas-twinkle,
+  .anim-xmas-star,
+  .anim-xmas-bell,
+  .anim-stardust,
+  .anim-aurora {
     animation: none !important;
   }
 }

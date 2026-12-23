@@ -460,9 +460,11 @@ export function resolveRoundEnd(params: {
     const isActive = activeSet.has(pick);
     const sellersCount = counts[pick] || 0;
     const coinsBeforePaise = toPaise(p.coins);
+    const stealLossOnlyPaise = Math.min(0, toPaise(stealDeltas[p.id] ?? 0));
+    const availableForInvestPaise = Math.max(0, coinsBeforePaise + stealLossOnlyPaise);
     const investmentCostPaise = Math.min(
       toPaise(ITEMS[pick].investmentCost),
-      Math.max(0, coinsBeforePaise)
+      availableForInvestPaise
     );
     const normalProfitPaise = toPaise(getEffectiveNormalProfit(pick, event));
     const normalSharePaise = isActive ? (normalSharePaiseById.get(p.id) ?? 0) : 0;

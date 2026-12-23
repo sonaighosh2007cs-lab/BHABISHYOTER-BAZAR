@@ -59,15 +59,15 @@ function tintRGB(base: RGB, warmth: number, cloudDark: number): RGB {
 }
 
 const SKY_STOPS: { at: number; top: RGB; mid: RGB; bot: RGB; cloud: RGB }[] = [
-  { at: 0.0, top: [72, 92, 148], mid: [186, 134, 128], bot: [252, 206, 148], cloud: [255, 228, 198] },
-  { at: 0.1, top: [70, 152, 224], mid: [152, 212, 245], bot: [255, 241, 202], cloud: [255, 253, 248] },
-  { at: 0.25, top: [43, 130, 217], mid: [122, 196, 242], bot: [223, 244, 255], cloud: [255, 255, 255] },
-  { at: 0.4, top: [74, 124, 192], mid: [198, 142, 118], bot: [252, 206, 136], cloud: [255, 228, 196] },
-  { at: 0.49, top: [54, 58, 124], mid: [178, 86, 102], bot: [244, 156, 92], cloud: [244, 182, 146] },
-  { at: 0.56, top: [24, 34, 78], mid: [44, 58, 112], bot: [80, 82, 138], cloud: [104, 104, 154] },
-  { at: 0.75, top: [18, 28, 66], mid: [34, 48, 96], bot: [62, 76, 130], cloud: [74, 88, 138] },
-  { at: 0.93, top: [28, 40, 84], mid: [58, 68, 122], bot: [132, 106, 138], cloud: [126, 116, 154] },
-  { at: 1.0, top: [72, 92, 148], mid: [186, 134, 128], bot: [252, 206, 148], cloud: [255, 228, 198] },
+  { at: 0.0, top: [46, 86, 148], mid: [132, 168, 212], bot: [232, 238, 252], cloud: [244, 248, 255] },
+  { at: 0.1, top: [46, 118, 192], mid: [136, 196, 238], bot: [232, 246, 255], cloud: [255, 255, 255] },
+  { at: 0.25, top: [34, 106, 184], mid: [118, 186, 236], bot: [222, 242, 255], cloud: [255, 255, 255] },
+  { at: 0.4, top: [48, 92, 162], mid: [148, 156, 206], bot: [238, 224, 222], cloud: [248, 242, 246] },
+  { at: 0.49, top: [26, 48, 108], mid: [78, 86, 150], bot: [168, 146, 184], cloud: [198, 192, 220] },
+  { at: 0.56, top: [12, 26, 68], mid: [26, 52, 108], bot: [58, 84, 142], cloud: [92, 116, 164] },
+  { at: 0.75, top: [10, 22, 58], mid: [22, 44, 96], bot: [46, 74, 128], cloud: [72, 96, 146] },
+  { at: 0.93, top: [18, 34, 80], mid: [44, 68, 124], bot: [104, 118, 162], cloud: [128, 142, 178] },
+  { at: 1.0, top: [46, 86, 148], mid: [132, 168, 212], bot: [232, 238, 252], cloud: [244, 248, 255] },
 ];
 
 function sampleSky(p: number) {
@@ -425,6 +425,253 @@ const SHIRTS = ['#2563EB', '#EC4899', '#16A34A', '#9333EA', '#EA580C', '#0284C7'
 const BIKE_FRAMES = ['#0F766E', '#D97706', '#2563EB', '#B91C1C'];
 
 type OutagePhase = 'on' | 'pre_flicker' | 'off' | 'recovering';
+
+// Reusable Christmas SVG decorations (lightweight, crisp storybook vector art)
+const ChristmasTreeSVG: React.FC<{ x: number; y: number; scale?: number; delay?: string }> = ({
+  x,
+  y,
+  scale = 1,
+  delay = '0s',
+}) => (
+  <g transform={`translate(${x}, ${y}) scale(${scale})`}>
+    {/* Trunk */}
+    <rect x="-7" y="42" width="14" height="22" rx="2" fill="#5C3A21" stroke="#2B1F1A" strokeWidth="1.8" />
+    {/* Bottom pine tier */}
+    <path
+      d="M-40 44 L0 -2 L40 44 Q20 39 0 46 Q-20 39 -40 44 Z"
+      fill="#14532D"
+      stroke="#0D2B19"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+    />
+    {/* Snow puffs on bottom tier */}
+    <path
+      d="M-38 42 Q-26 32 -14 40 Q0 34 14 41 Q26 33 38 42 Q22 46 0 44 Q-22 46 -38 42 Z"
+      fill="#F4F9FF"
+      opacity="0.92"
+    />
+    {/* Middle pine tier */}
+    <path
+      d="M-31 18 L0 -24 L31 18 Q16 14 0 20 Q-16 14 -31 18 Z"
+      fill="#166534"
+      stroke="#0D2B19"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+    />
+    {/* Snow puffs on middle tier */}
+    <path
+      d="M-29 17 Q-18 8 -8 15 Q0 10 10 16 Q20 9 29 17 Q14 21 0 19 Q-14 21 -29 17 Z"
+      fill="#F4F9FF"
+      opacity="0.93"
+    />
+    {/* Top pine tier */}
+    <path
+      d="M-22 -8 L0 -46 L22 -8 Q10 -12 0 -6 Q-10 -12 -22 -8 Z"
+      fill="#15803D"
+      stroke="#0D2B19"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+    />
+    {/* Snow cap on top tier */}
+    <path d="M-19 -9 Q-8 -18 0 -12 Q8 -18 19 -9 Q8 -6 0 -7 Q-8 -6 -19 -9 Z" fill="#FFFFFF" opacity="0.94" />
+    {/* Soft tinsel garland lines */}
+    <path d="M-26 32 Q0 42 26 32" fill="none" stroke="#FDE047" strokeWidth="1.7" strokeOpacity="0.85" />
+    <path d="M-19 8 Q0 16 19 8" fill="none" stroke="#FDE047" strokeWidth="1.5" strokeOpacity="0.85" />
+    {/* Colorful baubles & glowing fairy lights */}
+    <circle cx="-18" cy="30" r="3.4" fill="#EF4444" stroke="#7F1D1D" strokeWidth="0.9" />
+    <circle cx="16" cy="32" r="3.4" fill="#FACC15" stroke="#854D0E" strokeWidth="0.9" />
+    <circle cx="-2" cy="35" r="3.2" fill="#38BDF8" stroke="#0C4A6E" strokeWidth="0.9" />
+    <circle cx="-12" cy="6" r="3" fill="#FACC15" stroke="#854D0E" strokeWidth="0.9" />
+    <circle cx="11" cy="7" r="3" fill="#EF4444" stroke="#7F1D1D" strokeWidth="0.9" />
+    <circle cx="-5" cy="-16" r="2.6" fill="#F8FAFC" />
+    <circle cx="7" cy="-18" r="2.6" fill="#EF4444" />
+    <circle cx="-24" cy="28" r="2.2" fill="#FEF08A" className="anim-xmas-twinkle" style={{ animationDelay: delay }} />
+    <circle cx="24" cy="29" r="2.2" fill="#7DD3FC" className="anim-xmas-twinkle" style={{ animationDelay: '0.7s' }} />
+    <circle cx="0" cy="14" r="2.2" fill="#FCA5A5" className="anim-xmas-twinkle" style={{ animationDelay: '1.2s' }} />
+    <circle cx="-14" cy="-1" r="2" fill="#86EFAC" className="anim-xmas-twinkle" style={{ animationDelay: '0.4s' }} />
+    <circle cx="14" cy="-2" r="2" fill="#FEF08A" className="anim-xmas-twinkle" style={{ animationDelay: '1.5s' }} />
+    {/* Glowing Golden Star Topper */}
+    <g transform="translate(0, -50)" className="anim-xmas-star" style={{ animationDelay: delay }}>
+      <circle cx="0" cy="0" r="14" fill="url(#xmas-star-halo)" />
+      <polygon
+        points="0,-9 2.6,-2.8 9,-2.2 4,2 5.6,8.4 0,4.8 -5.6,8.4 -4,2 -9,-2.2 -2.6,-2.8"
+        fill="#FDE047"
+        stroke="#B45309"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+    </g>
+  </g>
+);
+
+const ChristmasWreathSVG: React.FC<{ x: number; y: number; scale?: number }> = ({ x, y, scale = 1 }) => (
+  <g transform={`translate(${x}, ${y}) scale(${scale})`}>
+    <circle cx="0" cy="0" r="11" fill="none" stroke="#166534" strokeWidth="5.5" />
+    <circle cx="0" cy="0" r="11" fill="none" stroke="#22C55E" strokeWidth="1.8" strokeDasharray="3 4" opacity="0.7" />
+    <circle cx="-9" cy="-4" r="1.8" fill="#EF4444" />
+    <circle cx="9" cy="-3" r="1.8" fill="#EF4444" />
+    <circle cx="-6" cy="9" r="1.7" fill="#FDE047" />
+    <circle cx="6" cy="9" r="1.7" fill="#FDE047" />
+    <circle cx="0" cy="-11" r="1.8" fill="#EF4444" />
+    {/* Red bow at bottom */}
+    <path d="M0 -11 L-6 -16 L-3 -10 Z M0 -11 L6 -16 L3 -10 Z" fill="#DC2626" stroke="#7F1D1D" strokeWidth="0.8" />
+    <circle cx="0" cy="-11" r="2.2" fill="#EF4444" stroke="#7F1D1D" strokeWidth="0.8" />
+    {/* Tiny gold bell in center */}
+    <path d="M-3 3 C-3 -2 3 -2 3 3 L4 6 H-4 Z" fill="#FACC15" stroke="#92400E" strokeWidth="0.7" />
+    <circle cx="0" cy="6.5" r="1.1" fill="#FEF08A" />
+  </g>
+);
+
+const ChristmasBellSVG: React.FC<{ x: number; y: number; delay?: string }> = ({ x, y, delay = '0s' }) => (
+  <g transform={`translate(${x}, ${y})`}>
+    <g className="anim-xmas-bell" style={{ animationDelay: delay }}>
+      <circle cx="0" cy="10" r="13" fill="url(#xmas-star-halo)" opacity="0.45" />
+      <path d="M-7 13 C-7 5 -4 3 0 3 C4 3 7 5 7 13 L9 16 H-9 Z" fill="#FACC15" stroke="#92400E" strokeWidth="1.2" strokeLinejoin="round" />
+      <ellipse cx="0" cy="16" rx="9" ry="2" fill="#EAB308" stroke="#92400E" strokeWidth="1" />
+      <circle cx="0" cy="18.2" r="2" fill="#FEF08A" stroke="#92400E" strokeWidth="0.8" />
+      {/* Red ribbon bow at top */}
+      <path d="M0 3 L-7 -2 L-4 5 Z M0 3 L7 -2 L4 5 Z" fill="#DC2626" stroke="#7F1D1D" strokeWidth="0.9" />
+      <circle cx="0" cy="3" r="2.3" fill="#EF4444" stroke="#7F1D1D" strokeWidth="0.9" />
+    </g>
+  </g>
+);
+
+const SkyStarSVG: React.FC<{ x: number; y: number; r: number; delay?: string }> = ({ x, y, r, delay = '0s' }) => (
+  <g transform={`translate(${x}, ${y})`} className="anim-xmas-star" style={{ animationDelay: delay }}>
+    <circle cx="0" cy="0" r={r * 2.2} fill="url(#xmas-star-halo)" opacity="0.65" />
+    <path
+      d={`M0 ${-r} L${r * 0.28} ${-r * 0.28} L${r} 0 L${r * 0.28} ${r * 0.28} L0 ${r} L${-r * 0.28} ${r * 0.28} L${-r} 0 L${-r * 0.28} ${-r * 0.28} Z`}
+      fill="#FFFBEB"
+    />
+  </g>
+);
+
+// Animated Santa Claus riding a crimson-and-gold sleigh pulled by 2 prancing winter horses
+const SantaHorseSleighSVG: React.FC = () => (
+  <g className="anim-santa-fly" opacity="0">
+    <g className="anim-santa-bob">
+      {/* Sparkling golden stardust trail drifting behind the sleigh */}
+      <g opacity="0.9">
+        <circle cx="-42" cy="30" r="3" fill="#FDE047" className="anim-stardust" />
+        <circle cx="-62" cy="24" r="2.2" fill="#FFFFFF" className="anim-stardust" style={{ animationDelay: '0.3s' }} />
+        <circle cx="-80" cy="33" r="2.6" fill="#FDE047" className="anim-stardust" style={{ animationDelay: '0.6s' }} />
+        <circle cx="-102" cy="22" r="1.9" fill="#BAE6FD" className="anim-stardust" style={{ animationDelay: '0.9s' }} />
+        <circle cx="-122" cy="29" r="2.1" fill="#FEF08A" className="anim-stardust" style={{ animationDelay: '1.1s' }} />
+      </g>
+
+      {/* Golden reins linking sleigh to both horses */}
+      <path d="M22 14 Q74 10 124 8" fill="none" stroke="#FACC15" strokeWidth="1.6" />
+      <path d="M22 18 Q98 16 178 10" fill="none" stroke="#FDE047" strokeWidth="1.4" opacity="0.9" />
+
+      {/* Back prancing horse (chestnut brown with red Christmas harness) */}
+      <g transform="translate(116, 12)">
+        {/* Flowing tail */}
+        <path d="M-20 4 Q-32 2 -36 12 Q-26 12 -20 8 Z" fill="#451A03" />
+        {/* Animated legs */}
+        <g className="anim-horse-leg-b">
+          <path d="M-12 12 L-18 26 L-14 27 L-8 14 Z" fill="#78350F" />
+        </g>
+        <g className="anim-horse-leg-a">
+          <path d="M8 12 L18 24 L22 21 L12 10 Z" fill="#78350F" />
+        </g>
+        {/* Body */}
+        <ellipse cx="0" cy="6" rx="22" ry="10" fill="#92400E" stroke="#451A03" strokeWidth="1.2" />
+        {/* Festive red saddle blanket & gold trim */}
+        <path d="M-8 -3 L8 -3 L6 11 L-6 11 Z" fill="#DC2626" stroke="#FACC15" strokeWidth="1" />
+        {/* Neck & head */}
+        <path d="M12 2 L24 -12 L34 -10 L35 -4 L26 -4 L18 8 Z" fill="#92400E" stroke="#451A03" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M21 -12 L23 -18 L26 -11 Z" fill="#78350F" />
+        <path d="M16 -4 Q20 -12 24 -11" fill="none" stroke="#451A03" strokeWidth="2.4" strokeLinecap="round" />
+        <circle cx="29" cy="-8" r="1.3" fill="#FEF08A" />
+        {/* Golden sleigh bell on collar */}
+        <circle cx="20" cy="3" r="2.2" fill="#FACC15" />
+      </g>
+
+      {/* Lead prancing horse (frost-white winter steed with festive crimson harness) */}
+      <g transform="translate(174, 8)">
+        {/* Flowing tail */}
+        <path d="M-20 4 Q-33 1 -38 11 Q-27 12 -20 8 Z" fill="#CBD5E1" />
+        {/* Animated legs */}
+        <g className="anim-horse-leg-a">
+          <path d="M-12 12 L-20 26 L-16 27 L-8 14 Z" fill="#E2E8F0" />
+        </g>
+        <g className="anim-horse-leg-b">
+          <path d="M9 12 L20 24 L23 20 L13 10 Z" fill="#E2E8F0" />
+        </g>
+        {/* Body */}
+        <ellipse cx="0" cy="6" rx="23" ry="10.5" fill="#F8FAFC" stroke="#475569" strokeWidth="1.2" />
+        {/* Festive red & green harness blanket */}
+        <path d="M-9 -3 L9 -3 L7 12 L-7 12 Z" fill="#B91C1C" stroke="#FACC15" strokeWidth="1.1" />
+        <line x1="-8" y1="6" x2="8" y2="6" stroke="#22C55E" strokeWidth="2" />
+        {/* Neck & head */}
+        <path d="M12 2 L24 -13 L36 -10 L36 -4 L27 -3 L19 9 Z" fill="#F8FAFC" stroke="#475569" strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M21 -12 L23 -19 L27 -11 Z" fill="#E2E8F0" />
+        <path d="M16 -4 Q20 -13 24 -11" fill="none" stroke="#CBD5E1" strokeWidth="2.6" strokeLinecap="round" />
+        <circle cx="30" cy="-8" r="1.4" fill="#1E293B" />
+        {/* Red ribbon collar & glowing brass bell */}
+        <path d="M16 4 Q21 1 25 -2" fill="none" stroke="#DC2626" strokeWidth="2.4" strokeLinecap="round" />
+        <circle cx="22" cy="4" r="2.6" fill="#FACC15" stroke="#92400E" strokeWidth="0.7" />
+      </g>
+
+      {/* Ornate Crimson & Gold Christmas Sleigh */}
+      <g transform="translate(0, 6)">
+        {/* Golden curled runners */}
+        <path
+          d="M-38 28 H34 Q46 28 48 16 Q49 12 44 12 Q42 15 41 20 Q39 24 31 24 H-34"
+          fill="none"
+          stroke="#FACC15"
+          strokeWidth="3.2"
+          strokeLinecap="round"
+        />
+        <line x1="-22" y1="16" x2="-22" y2="26" stroke="#FACC15" strokeWidth="2.2" />
+        <line x1="16" y1="16" x2="16" y2="26" stroke="#FACC15" strokeWidth="2.2" />
+
+        {/* Gift sack overflowing behind Santa */}
+        <path d="M-34 8 C-38 -10 -18 -14 -12 4 Z" fill="#15803D" stroke="#052E16" strokeWidth="1.3" />
+        <rect x="-29" y="-12" width="10" height="9" rx="1.5" fill="#3B82F6" stroke="#1E3A8A" strokeWidth="0.9" />
+        <line x1="-24" y1="-12" x2="-24" y2="-3" stroke="#FDE047" strokeWidth="1.5" />
+        <rect x="-20" y="-15" width="9" height="9" rx="1.5" fill="#FACC15" stroke="#92400E" strokeWidth="0.9" />
+        <line x1="-15.5" y1="-15" x2="-15.5" y2="-6" stroke="#DC2626" strokeWidth="1.5" />
+
+        {/* Jolly Santa Claus */}
+        <g transform="translate(4, -2)">
+          {/* Waving arm */}
+          <g className="anim-santa-wave">
+            <path d="M4 -2 L12 -15" stroke="#DC2626" strokeWidth="6" strokeLinecap="round" />
+            <circle cx="13" cy="-16" r="3.4" fill="#FFFFFF" />
+          </g>
+          {/* Red coat torso */}
+          <path d="M-10 8 C-10 -8 10 -8 10 8 Z" fill="#DC2626" stroke="#7F1D1D" strokeWidth="1.2" />
+          <path d="M-8 6 H8" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" />
+          <rect x="-2" y="1" width="4" height="4" fill="#FACC15" />
+          {/* Head & fluffy white beard */}
+          <circle cx="1" cy="-9" r="6.8" fill="#FCD6B5" stroke="#7C2D12" strokeWidth="0.9" />
+          <path d="M-5 -7 Q1 4 7 -7 Q4 -3 1 -3 Q-2 -3 -5 -7 Z" fill="#FFFFFF" />
+          <circle cx="3.2" cy="-10.2" r="1" fill="#1E293B" />
+          <circle cx="4.5" cy="-8.2" r="1.4" fill="#FB7185" opacity="0.7" />
+          {/* Santa pointed hat & white pom-pom */}
+          <path d="M-6 -12 Q-2 -25 -12 -21 Q-1 -17 7 -12 Z" fill="#DC2626" stroke="#7F1D1D" strokeWidth="0.9" />
+          <rect x="-7" y="-14" width="15" height="3.6" rx="1.8" fill="#FFFFFF" />
+          <circle cx="-13" cy="-21" r="3.1" fill="#FFFFFF" />
+        </g>
+
+        {/* Sleigh crimson body with gold filigree rim */}
+        <path
+          d="M-36 16 L-40 2 Q-38 -3 -26 2 Q-10 10 16 10 Q32 10 38 0 Q42 -2 41 6 Q36 22 18 22 H-24 Q-33 22 -36 16 Z"
+          fill="#B91C1C"
+          stroke="#FACC15"
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+        {/* Decorative golden star on sleigh side */}
+        <polygon points="-6,13 -4.5,16 -1,16 -3.8,18 -2.8,21 -6,19.2 -9.2,21 -8.2,18 -11,16 -7.5,16" fill="#FDE047" />
+        {/* Warm golden lantern hanging at front bow of sleigh */}
+        <circle cx="39" cy="3" r="6" fill="url(#xmas-star-halo)" opacity="0.9" />
+        <circle cx="39" cy="3" r="2.2" fill="#FFFBEB" />
+      </g>
+    </g>
+  </g>
+);
 
 export const TownScene: React.FC<TownSceneProps> = ({
   event,
@@ -828,15 +1075,15 @@ export const TownScene: React.FC<TownSceneProps> = ({
       const baseDemand = pujo ? Math.max(0.75, nightFactor) : Math.max(nightFactor, cloudDark * 0.42);
       const lightsLevel = clamp(baseDemand * ambientPowerMul, 0, 1);
 
-      // Update distant skyline color (stays visible even at night & blackout!)
+      // Update distant snow-capped mountain ridge color (frosty winter blue day & crisp indigo night)
       if (farSilhouetteRef.current) {
-        const dayFar: RGB = [116, 142, 162];
-        const nightFar: RGB = [52, 66, 98];
+        const dayFar: RGB = [152, 184, 214];
+        const nightFar: RGB = [42, 62, 102];
         const c = lerpRGBTuple(dayFar, nightFar, nightFactor * 0.85 + cloudDark * 0.22);
         const litBoost = Math.round(flash * 60);
         farSilhouetteRef.current.setAttribute(
           'fill',
-          `rgb(${clamp(c[0] + litBoost, 0, 255)}, ${clamp(c[1] + litBoost, 0, 255)}, ${clamp(c[2] + litBoost + 6, 0, 255)})`
+          `rgb(${clamp(c[0] + litBoost, 0, 255)}, ${clamp(c[1] + litBoost, 0, 255)}, ${clamp(c[2] + litBoost + 8, 0, 255)})`
         );
       }
 
@@ -926,13 +1173,14 @@ export const TownScene: React.FC<TownSceneProps> = ({
         }
       });
 
-      // String lights sway & glow
+      // Christmas string lights sway & stay festively glowing (brighter at dusk/night!)
+      const xmasGlowLevel = isPowerOut ? 0 : Math.max(0.26, lightsLevel);
       stringGlowRefs.current.forEach((el) => {
-        if (el) el.setAttribute('opacity', (lightsLevel * 0.34).toFixed(2));
+        if (el) el.setAttribute('opacity', (xmasGlowLevel * 0.48).toFixed(2));
       });
-      const bulbColors = ['#FDE047', '#FB923C', '#F43F5E', '#38BDF8', '#4ADE80'];
+      const bulbColors = ['#EF4444', '#22C55E', '#FACC15', '#38BDF8', '#FFFFFF'];
       stringBulbRefs.current.forEach((el, i) => {
-        if (el) el.setAttribute('fill', lightsLevel > 0.18 ? bulbColors[i % bulbColors.length] : '#78716C');
+        if (el) el.setAttribute('fill', isPowerOut ? '#475569' : bulbColors[i % bulbColors.length]);
       });
 
       // Subtle atmospheric moonlight/blackout veil + lightning illumination overlay
@@ -1433,10 +1681,26 @@ export const TownScene: React.FC<TownSceneProps> = ({
             <stop offset="55%" stopColor="#F59E0B" stopOpacity="0.28" />
             <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
           </linearGradient>
+          <radialGradient id="xmas-star-halo" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#FFF5B0" stopOpacity="0.95" />
+            <stop offset="50%" stopColor="#FACC15" stopOpacity="0.34" />
+            <stop offset="100%" stopColor="#FACC15" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id="xmas-aurora" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stopColor="#22C55E" stopOpacity="0" />
+            <stop offset="30%" stopColor="#34D399" stopOpacity="0.24" />
+            <stop offset="60%" stopColor="#38BDF8" stopOpacity="0.26" />
+            <stop offset="85%" stopColor="#FDE047" stopOpacity="0.16" />
+            <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+          </linearGradient>
           <linearGradient id="plaza-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#B89B7C" />
-            <stop offset="30%" stopColor="#8F7865" />
-            <stop offset="100%" stopColor="#5B4B3F" />
+            <stop offset="0%" stopColor="#D7E6F5" />
+            <stop offset="32%" stopColor="#ABC3DC" />
+            <stop offset="100%" stopColor="#6D88AA" />
+          </linearGradient>
+          <linearGradient id="snow-cap-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#FFFFFF" />
+            <stop offset="100%" stopColor="#D6E6F7" />
           </linearGradient>
         </defs>
 
@@ -1446,6 +1710,12 @@ export const TownScene: React.FC<TownSceneProps> = ({
         {/* LAYER 2: STARS, SUN & MOON */}
         <g id="layer-celestial">
           <g ref={starsRef} opacity="0">
+            {/* Subtle magical winter aurora ribbon */}
+            <path
+              className="anim-aurora"
+              d="M-300 105 Q 120 35 480 95 T 1280 70 T 1700 92 L 1700 155 Q 1260 120 820 148 T -300 160 Z"
+              fill="url(#xmas-aurora)"
+            />
             {STARS.map((s, idx) => (
               <circle
                 key={idx}
@@ -1457,6 +1727,12 @@ export const TownScene: React.FC<TownSceneProps> = ({
                 style={{ animationDelay: s.d }}
               />
             ))}
+            {/* Prominent sparkling 4-point Christmas sky stars */}
+            <SkyStarSVG x={175} y={48} r={9} delay="0s" />
+            <SkyStarSVG x={420} y={36} r={7.5} delay="0.6s" />
+            <SkyStarSVG x={655} y={44} r={10.5} delay="1.2s" />
+            <SkyStarSVG x={885} y={38} r={8.5} delay="0.3s" />
+            <SkyStarSVG x={1075} y={56} r={9} delay="1.5s" />
           </g>
 
           <g ref={sunGroupRef} transform="translate(220, 110)" opacity="1">
@@ -1523,59 +1799,54 @@ export const TownScene: React.FC<TownSceneProps> = ({
           </g>
         </g>
 
-        {/* LAYER 4A: FAR PARALLAX SKYLINE (clearly visible muted ridge + subtle moonlight rim) */}
+        {/* LAYER 3B: ANIMATED SANTA CLAUS ON HORSE-DRAWN CHRISTMAS SLEIGH (behind village & UI!) */}
+        <g id="layer-santa-sleigh">
+          <SantaHorseSleighSVG />
+        </g>
+
+        {/* LAYER 4A: FAR PARALLAX SNOW-CAPPED WINTER MOUNTAIN RIDGE & DISTANT VILLAGE */}
         <g id="layer-far-skyline" ref={farSkylineRef}>
           <path
             ref={farSilhouetteRef}
-            d="M-1200 220V144h180v-26h110v30h90v-38h120v38h100v-22h110v28h140v-44h130v44h120v-26h100v26h75v-34h68v34h42v-46h92v46h36v-20h62v32h82v-54h115v54h55v-36h88v36h40v-24h78v24h32v-42h96v42h55v-22h98v22h86v-28h140v36h110v-42h130v42h120v-26h150v26h120v-34h140v34h160v-22h130v96Z"
-            fill="#748EA2"
-            stroke="#DCE8F5"
-            strokeWidth="1.2"
-            strokeOpacity="0.28"
+            d="M-1200 220 V158 L-1040 120 L-880 154 L-700 108 L-520 152 L-340 112 L-160 150 L40 104 L210 148 L390 98 L580 142 L770 102 L960 146 L1150 108 L1340 150 L1540 116 L1760 158 L1960 126 L2200 162 L2400 140 V240 Z"
+            fill="#98B8D6"
+            stroke="#EAF4FF"
+            strokeWidth="1.5"
+            strokeOpacity="0.55"
           />
+          {/* Crisp white snow caps along the mountain peaks */}
+          <g fill="#F0F7FF" opacity="0.72">
+            <path d="M-745 119 L-700 108 L-654 119 Q-680 127 -700 122 Q-720 127 -745 119 Z" />
+            <path d="M-388 123 L-340 112 L-294 123 Q-320 130 -340 125 Q-360 130 -388 123 Z" />
+            <path d="M-14 116 L40 104 L92 117 Q65 124 40 119 Q12 124 -14 116 Z" />
+            <path d="M336 111 L390 98 L442 111 Q415 118 390 113 Q365 118 336 111 Z" />
+            <path d="M718 114 L770 102 L824 114 Q795 122 770 116 Q744 122 718 114 Z" />
+            <path d="M1098 119 L1150 108 L1202 119 Q1176 126 1150 121 Q1124 126 1098 119 Z" />
+            <path d="M1492 127 L1540 116 L1588 127 Q1564 134 1540 129 Q1516 134 1492 127 Z" />
+          </g>
           <g ref={distantWindowRef} fill="#FFE28A" opacity="0">
-            <rect x="-240" y="138" width="8" height="10" rx="1" />
-            <rect x="-220" y="138" width="8" height="10" rx="1" />
-            <rect x="92" y="128" width="8" height="10" rx="1" />
-            <rect x="112" y="128" width="8" height="10" rx="1" />
-            <rect x="206" y="122" width="10" height="11" rx="1" />
-            <rect x="230" y="122" width="10" height="11" rx="1" />
-            <rect x="742" y="136" width="9" height="10" rx="1" />
-            <rect x="766" y="136" width="9" height="10" rx="1" />
-            <rect x="896" y="128" width="10" height="11" rx="1" />
-            <rect x="920" y="128" width="10" height="11" rx="1" />
-            <rect x="1290" y="134" width="9" height="10" rx="1" />
-            <rect x="1312" y="134" width="9" height="10" rx="1" />
+            <rect x="-240" y="156" width="7" height="9" rx="1" />
+            <rect x="-220" y="156" width="7" height="9" rx="1" />
+            <rect x="92" y="152" width="7" height="9" rx="1" />
+            <rect x="112" y="152" width="7" height="9" rx="1" />
+            <rect x="206" y="148" width="8" height="9" rx="1" />
+            <rect x="230" y="148" width="8" height="9" rx="1" />
+            <rect x="742" y="152" width="7" height="9" rx="1" />
+            <rect x="766" y="152" width="7" height="9" rx="1" />
+            <rect x="896" y="150" width="8" height="9" rx="1" />
+            <rect x="920" y="150" width="8" height="9" rx="1" />
+            <rect x="1290" y="154" width="7" height="9" rx="1" />
+            <rect x="1312" y="154" width="7" height="9" rx="1" />
           </g>
         </g>
 
         {/* LAYER 4B: DETAILED MID-LAYER NEIGHBORHOOD HOUSES (parallax + roofs, windows, balconies, water tanks, warm lights!) */}
         <g id="layer-mid-houses" ref={midHousesRef}>
-          {/* Coconut palms swaying naturally with wind */}
-          <g transform="translate(46, 72)">
-            <path d="M22 108c-6-40-10-72-2-104" fill="none" stroke="#47382F" strokeWidth="9" strokeLinecap="round" />
-            <g
-              ref={(el) => {
-                palmFrondRefs.current[0] = el;
-              }}
-            >
-              <path d="M20 4c-18-8-34 2-40 16 14-6 28-6 40-16Z" fill={seasonMeta.treeTint} stroke="#2B1F1A" strokeWidth="1.2" />
-              <path d="M20 4c18-10 36-2 42 14-14-6-28-6-42-14Z" fill={seasonMeta.treeTint} opacity="0.88" stroke="#2B1F1A" strokeWidth="1.2" />
-              <path d="M20 4c-10-16-30-18-42-8 16 0 28 4 42 8Z" fill={seasonMeta.treeTint} stroke="#2B1F1A" strokeWidth="1.2" />
-            </g>
-          </g>
-          <g transform="translate(1118, 68)">
-            <path d="M10 112c8-38 12-70 4-102" fill="none" stroke="#47382F" strokeWidth="9" strokeLinecap="round" />
-            <g
-              ref={(el) => {
-                palmFrondRefs.current[1] = el;
-              }}
-              transform="translate(-6, 6)"
-            >
-              <path d="M20 4c-20-8-36 2-40 16 14-6 28-6 40-16Z" fill={seasonMeta.treeTint} stroke="#2B1F1A" strokeWidth="1.2" />
-              <path d="M20 4c18-8 34 2 40 16-14-6-28-6-40-16Z" fill={seasonMeta.treeTint} opacity="0.88" stroke="#2B1F1A" strokeWidth="1.2" />
-            </g>
-          </g>
+          {/* Tall decorated snowy Christmas pine trees framing the village */}
+          <ChristmasTreeSVG x={38} y={136} scale={1.15} delay="0s" />
+          <ChristmasTreeSVG x={1162} y={134} scale={1.18} delay="0.8s" />
+          <g ref={(el) => { palmFrondRefs.current[0] = el; }} opacity="0" />
+          <g ref={(el) => { palmFrondRefs.current[1] = el; }} opacity="0" />
 
           {/* Distinct Bengali small-town houses rising clearly above the shops */}
           {NEIGHBORHOOD_HOUSES.map((h, hi) => {
@@ -1603,12 +1874,16 @@ export const TownScene: React.FC<TownSceneProps> = ({
                 {/* Soft sunlit/moonlit side highlight */}
                 <rect x="2" y="2" width="7" height={h.h + 14} fill="#FFFFFF" opacity="0.14" />
 
-                {/* Distinct architectural roof */}
+                {/* Distinct architectural roof with plush white snow cap */}
                 {h.roofType === 'flat' && (
                   <g>
                     <rect x="-4" y="-8" width={h.w + 8} height="10" rx="2" fill={h.roof} stroke="#2B1F1A" strokeWidth="1.8" />
-                    <line x1="-2" y1="-8" x2={h.w + 2} y2="-8" stroke="#E2E8F0" strokeWidth="1.2" strokeOpacity="0.45" />
-                    {/* Decorative cornice strip */}
+                    <path
+                      d={`M-6 -6 Q${h.w * 0.25} -15 ${h.w * 0.5} -10 Q${h.w * 0.78} -15 ${h.w + 6} -6 L${h.w + 5} -1 Q${h.w * 0.7} 2 ${h.w * 0.45} -2 Q${h.w * 0.2} 2 -5 -1 Z`}
+                      fill="url(#snow-cap-grad)"
+                      stroke="#94B6D8"
+                      strokeWidth="0.9"
+                    />
                     <rect x="0" y="2" width={h.w} height="5" fill={h.trim} opacity="0.7" />
                   </g>
                 )}
@@ -1621,7 +1896,13 @@ export const TownScene: React.FC<TownSceneProps> = ({
                       strokeWidth="2"
                       strokeLinejoin="round"
                     />
-                    <line x1="-6" y1="1" x2={h.w / 2} y2="-23" stroke="#E2E8F0" strokeWidth="1.2" strokeOpacity="0.35" />
+                    <path
+                      d={`M-10 3 L${h.w / 2} -27 L${h.w + 10} 3 L${h.w + 3} 5 L${h.w / 2} -18 L-3 5 Z`}
+                      fill="url(#snow-cap-grad)"
+                      stroke="#94B6D8"
+                      strokeWidth="0.9"
+                      strokeLinejoin="round"
+                    />
                   </g>
                 )}
                 {h.roofType === 'hip' && (
@@ -1633,7 +1914,13 @@ export const TownScene: React.FC<TownSceneProps> = ({
                       strokeWidth="2"
                       strokeLinejoin="round"
                     />
-                    <line x1="14" y1="-16" x2={h.w - 14} y2="-16" stroke="#E2E8F0" strokeWidth="1.2" strokeOpacity="0.4" />
+                    <path
+                      d={`M-8 3 L12 -18 L${h.w - 12} -18 L${h.w + 8} 3 L${h.w + 1} 4 L${h.w - 14} -11 L14 -11 L-1 4 Z`}
+                      fill="url(#snow-cap-grad)"
+                      stroke="#94B6D8"
+                      strokeWidth="0.9"
+                      strokeLinejoin="round"
+                    />
                   </g>
                 )}
 
@@ -1715,30 +2002,33 @@ export const TownScene: React.FC<TownSceneProps> = ({
             opacity="0"
           />
 
-          {/* Side neighborhood trees swaying smoothly in wind */}
+          {/* Side neighborhood snowy Christmas trees */}
           {[-235, -35, 1188, 1380].map((tx, ti) => (
-            <g key={tx} transform={`translate(${tx}, 168)`}>
-              <rect x="-5" y="-4" width="10" height="58" rx="3" fill="#5D3A24" stroke="#2B1F1A" strokeWidth="1.8" />
-              <g
-                ref={(el) => {
-                  treeCrownRefs.current[ti] = el;
-                }}
-              >
-                <circle cx="-14" cy="-12" r="18" fill={seasonMeta.treeTint} stroke="#2B1F1A" strokeWidth="1.8" />
-                <circle cx="15" cy="-10" r="17" fill={seasonMeta.treeTint} stroke="#2B1F1A" strokeWidth="1.8" opacity="0.92" />
-                <circle cx="0" cy="-24" r="21" fill={seasonMeta.treeTint} stroke="#2B1F1A" strokeWidth="1.8" />
-              </g>
-            </g>
+            <ChristmasTreeSVG key={tx} x={tx} y={144} scale={ti % 2 === 0 ? 1.02 : 0.94} delay={`${ti * 0.45}s`} />
           ))}
 
-          {/* Clock Tower (ঘড়িঘর) rising behind the middle shops */}
+          {/* Clock Tower (ঘড়িঘর) dressed with snow caps, Christmas wreath & festive lights */}
           <g transform="translate(546, 12)">
             <path d="M54 0 60 24h-12Z" fill="#7D3B2A" stroke="#2B1F1A" strokeWidth="2.4" strokeLinejoin="round" />
-            <path d="M22 52c0-18 14-31 32-31s32 13 32 31Z" fill="#C96446" stroke="#2B1F1A" strokeWidth="2.5" />
+            {/* Glowing star atop the clock tower spire */}
+            <SkyStarSVG x={54} y={0} r={8.5} delay="0.4s" />
+            <path d="M22 52c0-18 14-31 32-31s32 13 32 31Z" fill="#B91C1C" stroke="#2B1F1A" strokeWidth="2.5" />
+            {/* Snow blanket across tower dome */}
+            <path d="M22 46 Q36 22 54 22 Q72 22 86 46 Q74 39 54 45 Q34 39 22 46 Z" fill="url(#snow-cap-grad)" opacity="0.94" />
             <rect x="16" y="52" width="76" height="8" rx="3" fill="#F2E0C4" stroke="#2B1F1A" strokeWidth="2.2" />
+            <rect x="14" y="49" width="80" height="5" rx="2.5" fill="#FFFFFF" opacity="0.92" />
             <rect x="22" y="60" width="64" height="108" fill="#E8C9A2" stroke="#2B1F1A" strokeWidth="2.5" />
             <rect x="30" y="68" width="48" height="92" fill="#F5DFBE" />
             <rect x="18" y="128" width="72" height="7" rx="2" fill="#B8563A" stroke="#2B1F1A" strokeWidth="2" />
+            {/* Festive green garland & lights across tower ledge */}
+            <path d="M18 130 Q54 140 90 130" fill="none" stroke="#166534" strokeWidth="4" />
+            <circle cx="28" cy="133" r="2.2" fill="#EF4444" className="anim-xmas-twinkle" />
+            <circle cx="42" cy="135" r="2.2" fill="#FACC15" className="anim-xmas-twinkle" style={{ animationDelay: '0.5s' }} />
+            <circle cx="54" cy="136" r="2.2" fill="#38BDF8" className="anim-xmas-twinkle" style={{ animationDelay: '0.9s' }} />
+            <circle cx="66" cy="135" r="2.2" fill="#EF4444" className="anim-xmas-twinkle" style={{ animationDelay: '1.3s' }} />
+            <circle cx="80" cy="133" r="2.2" fill="#22C55E" className="anim-xmas-twinkle" style={{ animationDelay: '0.2s' }} />
+            {/* Christmas wreath centered beneath clock face */}
+            <ChristmasWreathSVG x={54} y={66} scale={0.78} />
             <g transform="translate(0, -8)">
               <circle cx="54" cy="108" r="20" fill="#FFFBF0" stroke="#2B1F1A" strokeWidth="2.6" />
               <circle cx="54" cy="108" r="16.5" fill="none" stroke="#B87A0B" strokeWidth="1.3" />
@@ -1797,7 +2087,17 @@ export const TownScene: React.FC<TownSceneProps> = ({
                 )}
 
                 <rect x="6" y="0" width="180" height="16" rx="3" fill="#C97856" stroke="#2B1F1A" strokeWidth="2.5" />
+                {/* Plush snowy drift along every shop roof */}
+                <path
+                  d="M2 2 Q32 -8 64 -1 Q96 -9 128 -1 Q160 -8 190 2 L188 10 Q158 14 130 8 Q96 15 62 8 Q32 14 4 10 Z"
+                  fill="url(#snow-cap-grad)"
+                  stroke="#94B6D8"
+                  strokeWidth="1.1"
+                />
                 <rect x="0" y="14" width="192" height="156" fill={wall} stroke="#2B1F1A" strokeWidth="2.6" />
+                {/* Small festive Christmas wreaths flanking each shop signboard */}
+                <ChristmasWreathSVG x={9} y={38} scale={0.72} />
+                <ChristmasWreathSVG x={183} y={38} scale={0.72} />
 
                 <rect x="18" y="22" width="156" height="32" rx="6" fill={item.signBg} stroke="#2B1F1A" strokeWidth="2.4" />
                 <rect x="22" y="26" width="148" height="24" rx="4" fill="none" stroke="#FCD34D" strokeWidth="1.2" opacity="0.7" />
@@ -1989,14 +2289,16 @@ export const TownScene: React.FC<TownSceneProps> = ({
             );
           })}
 
-          {/* String Lights draped across shops */}
+          {/* Lush Evergreen Christmas Garland + Vibrant Glowing Bulbs draped across shops */}
           <g ref={stringGroupRef}>
-            <path d="M40 156 Q 320 202 600 158 Q 880 202 1160 156" fill="none" stroke="#2B1F1A" strokeWidth="2" />
+            <path d="M40 156 Q 320 202 600 158 Q 880 202 1160 156" fill="none" stroke="#14532D" strokeWidth="6.5" strokeLinecap="round" />
+            <path d="M40 156 Q 320 202 600 158 Q 880 202 1160 156" fill="none" stroke="#22C55E" strokeWidth="2.2" strokeDasharray="5 7" opacity="0.65" />
             {Array.from({ length: 22 }, (_, i) => {
               const t = i / 21;
               const x = 40 + t * 1120;
               const seg = t < 0.5 ? t * 2 : (t - 0.5) * 2;
               const y = 156 + Math.sin(seg * Math.PI) * 24;
+              const glowColors = ['#EF4444', '#22C55E', '#FACC15', '#38BDF8', '#FFFFFF'];
               return (
                 <g key={i} transform={`translate(${x}, ${y})`}>
                   <circle
@@ -2004,25 +2306,29 @@ export const TownScene: React.FC<TownSceneProps> = ({
                       stringGlowRefs.current[i] = el;
                     }}
                     cx="0"
-                    cy="4"
-                    r={isPujo ? 12 : 9}
-                    fill="#FDE047"
-                    opacity="0"
+                    cy="5"
+                    r={isPujo ? 13 : 11}
+                    fill={glowColors[i % glowColors.length]}
+                    opacity="0.28"
                   />
                   <circle
                     ref={(el) => {
                       stringBulbRefs.current[i] = el;
                     }}
                     cx="0"
-                    cy="4"
-                    r={isPujo ? 4.4 : 3.6}
-                    fill="#78716C"
+                    cy="5"
+                    r={isPujo ? 4.6 : 4}
+                    fill={glowColors[i % glowColors.length]}
                     stroke="#2B1F1A"
                     strokeWidth="1.2"
                   />
                 </g>
               );
             })}
+            {/* Golden swinging Christmas bells hanging between shops */}
+            {[272, 490, 708, 926].map((bx, bi) => (
+              <ChristmasBellSVG key={bx} x={bx} y={168} delay={`${bi * 0.6}s`} />
+            ))}
           </g>
 
           {/* Durga Puja garlands & buntings */}
@@ -2042,7 +2348,7 @@ export const TownScene: React.FC<TownSceneProps> = ({
             </g>
           )}
 
-          {/* Street Lamps cleanly spaced along the full width on the upper curb */}
+          {/* Snow-capped Street Lamps with festive red ribbon bows */}
           {LAMP_POSITIONS.map((lx, idx) => (
             <g key={lx} transform={`translate(${lx}, 178)`}>
               {/* Downward light cone */}
@@ -2065,8 +2371,12 @@ export const TownScene: React.FC<TownSceneProps> = ({
                 fill="url(#lamp-glow)"
                 opacity="0"
               />
-              <rect x="-3.5" y="18" width="7" height="104" fill="#374151" stroke="#2B1F1A" strokeWidth="1.8" />
-              <rect x="-8.5" y="114" width="17" height="10" rx="3" fill="#4B5563" stroke="#2B1F1A" strokeWidth="1.8" />
+              <rect x="-3.5" y="18" width="7" height="104" fill="#334155" stroke="#2B1F1A" strokeWidth="1.8" />
+              <rect x="-8.5" y="114" width="17" height="10" rx="3" fill="#475569" stroke="#2B1F1A" strokeWidth="1.8" />
+              {/* Festive red bow & pine sprig wrapped on lamp post */}
+              <path d="M-8 34 Q0 42 8 34" fill="none" stroke="#166534" strokeWidth="3.5" strokeLinecap="round" />
+              <path d="M0 36 L-6 32 L-5 40 Z M0 36 L6 32 L5 40 Z" fill="#DC2626" stroke="#7F1D1D" strokeWidth="0.9" />
+              <circle cx="0" cy="36" r="2" fill="#FACC15" />
               <path
                 ref={(el) => {
                   lampBulbRefs.current[idx] = el;
@@ -2076,17 +2386,31 @@ export const TownScene: React.FC<TownSceneProps> = ({
                 stroke="#2B1F1A"
                 strokeWidth="2"
               />
-              <path d="M-14 4h28l-14-9Z" fill="#1F2937" stroke="#2B1F1A" strokeWidth="1.8" />
+              <path d="M-14 4h28l-14-9Z" fill="#1E293B" stroke="#2B1F1A" strokeWidth="1.8" />
+              {/* White snow cap on top of lamp hood */}
+              <path d="M-14 3 Q-6 -4 0 -6 Q6 -4 14 3 Q6 5 0 3 Q-6 5 -14 3 Z" fill="#FFFFFF" opacity="0.95" />
             </g>
           ))}
         </g>
 
-        {/* LAYER 6: ONE DEDICATED HORIZONTAL ROAD STRIP (IN FRONT OF SHOPS, BEHIND SHOPKEEPERS!) */}
+        {/* LAYER 6: SNOW-COVERED HORIZONTAL WINTER ROAD (exact actor lanes preserved!) */}
         <g id="layer-mid-road">
-          {/* Upper sidewalk curb right in front of the shops */}
-          <rect x="-1200" y="296" width="3600" height="14" fill="#D4BEA1" stroke="#2B1F1A" strokeWidth="2" />
-          {/* Asphalt road surface */}
-          <rect x="-1200" y="310" width="3600" height="56" fill="#5D534B" stroke="#2B1F1A" strokeWidth="2.2" />
+          {/* Upper snow-dusted sidewalk curb */}
+          <rect x="-1200" y="296" width="3600" height="14" fill="#DCE9F7" stroke="#2B1F1A" strokeWidth="2" />
+          <rect x="-1200" y="295" width="3600" height="5" fill="#FFFFFF" opacity="0.92" />
+          {/* Frosted winter slate-blue road surface */}
+          <rect x="-1200" y="310" width="3600" height="56" fill="#526278" stroke="#2B1F1A" strokeWidth="2.2" />
+          {/* Soft snow drifts hugging upper and lower edges of the road */}
+          <path
+            d="M-1200 310 H2400 V315 Q2200 319 1950 313 T1400 315 T850 312 T300 316 T-250 313 T-800 316 T-1200 313 Z"
+            fill="#ECF5FF"
+            opacity="0.72"
+          />
+          <path
+            d="M-1200 366 H2400 V360 Q2180 356 1900 362 T1320 359 T760 363 T220 358 T-340 362 T-900 359 T-1200 361 Z"
+            fill="#ECF5FF"
+            opacity="0.72"
+          />
 
           {/* Wet road reflections under glowing shop windows */}
           {SHOP_POSITIONS.map((sx, idx) => (
@@ -2134,10 +2458,10 @@ export const TownScene: React.FC<TownSceneProps> = ({
             </g>
           ))}
 
-          {/* Crisp dashed lane divider */}
-          <line x1="-1200" y1="338" x2="2400" y2="338" stroke="#F3E5CE" strokeWidth="2.5" strokeDasharray="24 20" opacity="0.65" />
+          {/* Crisp snow-dusted dashed lane divider */}
+          <line x1="-1200" y1="338" x2="2400" y2="338" stroke="#EAF4FF" strokeWidth="2.5" strokeDasharray="24 20" opacity="0.62" />
 
-          {/* Subtle swaying grass tufts on the upper curb */}
+          {/* Small snow mounds & frost-tipped pine sprigs along the upper curb */}
           {GRASS_TUFTS.map((gx, gi) => (
             <g key={gx} transform={`translate(${gx}, 298)`}>
               <g
@@ -2145,12 +2469,14 @@ export const TownScene: React.FC<TownSceneProps> = ({
                   grassTuftRefs.current[gi] = el;
                 }}
               >
+                <ellipse cx="0" cy="1" rx="9" ry="4" fill="#FFFFFF" opacity="0.92" />
                 <path
                   d="M-5 0 L-3 -7 M0 0 L0 -9 M5 0 L4 -6"
-                  stroke={seasonMeta.treeTint}
+                  stroke="#166534"
                   strokeWidth="2"
                   strokeLinecap="round"
                 />
+                <circle cx="0" cy="-9" r="1.4" fill="#FFFFFF" />
               </g>
             </g>
           ))}
@@ -2167,11 +2493,16 @@ export const TownScene: React.FC<TownSceneProps> = ({
             .map(renderRoadActor)}
         </g>
 
-        {/* LAYER 7: CALM SOLID MARKET FORECOURT PLAZA */}
+        {/* LAYER 7: CALM FROSTY SNOW-COVERED MARKET FORECOURT PLAZA */}
         <g id="layer-market-plaza">
-          <rect x="-1200" y="366" width="3600" height="16" fill="#D4BEA1" stroke="#2B1F1A" strokeWidth="2.2" />
+          <rect x="-1200" y="366" width="3600" height="16" fill="#E3EFFB" stroke="#2B1F1A" strokeWidth="2.2" />
+          <rect x="-1200" y="365" width="3600" height="5" fill="#FFFFFF" opacity="0.92" />
           <rect x="-1200" y="382" width="3600" height="298" fill="url(#plaza-grad)" />
-          <line x1="-1200" y1="440" x2="2400" y2="440" stroke="#EFE2CC" strokeWidth="2" opacity="0.18" />
+          <line x1="-1200" y1="440" x2="2400" y2="440" stroke="#FFFFFF" strokeWidth="2" opacity="0.28" />
+          {/* Gentle subtle snow bank highlights */}
+          <ellipse cx="140" cy="402" rx="180" ry="18" fill="#FFFFFF" opacity="0.18" />
+          <ellipse cx="620" cy="412" rx="220" ry="20" fill="#FFFFFF" opacity="0.15" />
+          <ellipse cx="1060" cy="398" rx="190" ry="16" fill="#FFFFFF" opacity="0.18" />
         </g>
       </svg>
 

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import {
   BASIC_POWERS,
+  calculateThiefStealFromPaise,
   EmojiOption,
   EventId,
   FinancialTransaction,
@@ -30,7 +31,6 @@ import {
   ITEMS,
   MarketAnnouncement,
   MarketIntelReport,
-  percentOfPaise,
   PICK_TIMER_SECONDS,
   PlayerId,
   PlayerSetup,
@@ -388,7 +388,10 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       };
       playersRef.current.forEach((p) => {
         publicClaims[p.id] = p.claim;
-        publicCoins[p.id] = p.coins;
+        publicCoins[p.id] = Math.max(
+          0,
+          fromPaise(toPaise(p.coins) + toPaise(stealDeltasRef.current[p.id] ?? 0))
+        );
         publicTotalEarned[p.id] = p.totalEarnedIncome ?? 0;
       });
       return {
@@ -568,22 +571,60 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         setPlayers(nextPlayers);
         flashNotice(`${target.name}-এর তালা চুরি আটকে দিয়েছে—তালা এখন ব্যবহৃত হয়ে গেছে!`, 2800);
       } else {
-        // Thief (চোর): steals 25% of target's TOTAL EARNED INCOME so far in exact integer paise,
-        // capped only by target's available balance so balance never goes negative.
-        const earnedPaise = toPaise(Math.max(0, target.totalEarnedIncome ?? 0));
-        const earnedSharePaise = percentOfPaise(earnedPaise, 25);
+        // Thief (চোর): steals from victim's CURRENT balance at the exact moment of theft:
+        // - <= ₹150: 25% | > ₹150: 50% (exact integer paise; ₹150 belongs to 25% tier)
         const availPaise = Math.max(
           0,
           toPaise(target.coins) + toPaise(stealDeltasRef.current[targetId] ?? 0)
         );
-        const stolenPaise = Math.min(earnedSharePaise, availPaise);
+        const { percentage: stealPercent, stolenPaise, remainingPaise } =
+          calculateThiefStealFromPaise(availPaise);
         const stolen = fromPaise(stolenPaise);
-        marketAudio.playSteal();
-        if (actor.isHuman) {
-          voiceEngine.speak('player', `${formatMoney(stolen)} চুরি করলাম!`, settings.gender, {
-            interrupt: true,
+
+        if (stolenPaise <= 0) {
+          // Failed theft (victim has ₹0 earned income or ₹0 available balance): NO money transfer, NO laugh, NO victim voice!
+          try {
+            marketAudio.playSad();
+          } catch {
+            // ignore audio failures
+          }
+          const failLog: PowerLogEntry = {
+            actorId: actor.id,
+            actorName: actor.name,
+            powerKind: 'basic',
+            powerId: 'chor',
+            targetId,
+            targetName: target.name,
+            amount: 0,
+            description: `${actor.name} ${target.name}-এর কাছ থেকে চুরি করতে গিয়েছিলেন, কিন্তু নেওয়ার মতো টাকা ছিল না (₹০)।`,
+          };
+          const nextLogs = [...powerLogsRef.current, failLog];
+          powerLogsRef.current = nextLogs;
+          setPowerLogs(nextLogs);
+          const nextPlayers = playersRef.current.map((p) => {
+            if (p.id === actor.id) {
+              return {
+                ...p,
+                basicPowerCharges: 0,
+                basicPowerUsedRound: roundRef.current,
+                profitableRoundsSinceBasicUse: 0,
+                basicPowerRevealed: true,
+                armedBasicPower: true,
+                lastPowerTarget: targetId,
+                mood: 'sad' as const,
+                bubbleText: 'আরে! টাকা নেই!',
+                bubbleTone: 'alert' as const,
+              };
+            }
+            return p;
           });
+          playersRef.current = nextPlayers;
+          setPlayers(nextPlayers);
+          flashNotice(`${actor.name}-এর চুরি ব্যর্থ — ${target.name}-এর নেওয়ার মতো টাকা নেই!`, 2600);
+          return;
         }
+
+        // Successful theft: apply exact atomic integer-paise transfer FIRST so audio issues can never block transactions.
         const log: PowerLogEntry = {
           actorId: actor.id,
           actorName: actor.name,
@@ -592,28 +633,28 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           targetId,
           targetName: target.name,
           amount: stolen,
-          description: `${actor.name} ${target.name}-এর মোট অর্জিত আয়ের ২৫% (${formatMoney(stolen)}) চুরি করেছেন!`,
+          description: `${actor.name} ${target.name}-এর বর্তমান ব্যালেন্স (${formatMoney(fromPaise(availPaise))})-এর ${toBn(stealPercent)}% (${formatMoney(stolen)}) চুরি করেছেন!`,
         };
         const nextLogs = [...powerLogsRef.current, log];
         powerLogsRef.current = nextLogs;
         setPowerLogs(nextLogs);
-        // Record exact Thief transaction atomically in integer paise
+        // Record exact Thief transaction (victim -> thief) atomically in integer paise
         pendingTransactionsRef.current = [
           ...pendingTransactionsRef.current,
           {
             id: `tx-${roundRef.current}-thief-${pendingTransactionsRef.current.length + 1}`,
             round: roundRef.current,
             type: 'thief_transfer',
-            initiatorId: actor.id,
-            initiatorName: actor.name,
+            initiatorId: target.id,
+            initiatorName: target.name,
             recipientId: actor.id,
             recipientName: actor.name,
-            originalAmount: fromPaise(earnedPaise),
-            percentageApplied: 25,
+            originalAmount: fromPaise(availPaise),
+            percentageApplied: stealPercent,
             amountTransferred: stolen,
-            remainingAmount: fromPaise(Math.max(0, availPaise - stolenPaise)),
+            remainingAmount: fromPaise(remainingPaise),
             finalBalance: null,
-            description: `${actor.name} ${target.name}-এর মোট অর্জিত আয় (${formatMoney(fromPaise(earnedPaise))})-এর ২৫% (${formatMoney(stolen)}) চুরি করেছেন।`,
+            description: `${actor.name} ${target.name}-এর বর্তমান ব্যালেন্স (${formatMoney(fromPaise(availPaise))})-এর ${toBn(stealPercent)}% (${formatMoney(stolen)}) চুরি করেছেন।`,
           },
         ];
         // Update stealDeltasRef synchronously so back-to-back steals never read stale balances!
@@ -636,8 +677,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               basicPowerRevealed: true,
               armedBasicPower: true,
               lastPowerTarget: targetId,
-              mood: 'happy' as const,
-              bubbleText: `${formatMoney(stolen)} পেলাম!`,
+              mood: 'laugh' as const,
+              bubbleText: `হিহিহি! +${formatMoney(stolen)}`,
               bubbleTone: 'happy' as const,
             };
           }
@@ -645,7 +686,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             return {
               ...p,
               mood: 'sad' as const,
-              bubbleText: `ইশ! ${formatMoney(stolen)} গেল!`,
+              bubbleText: `কে আমার টাকা চুরি করল? (-${formatMoney(stolen)})`,
               bubbleTone: 'alert' as const,
             };
           }
@@ -654,6 +695,26 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         playersRef.current = nextPlayers;
         setPlayers(nextPlayers);
         flashNotice(`${actor.name} ${target.name}-এর ${formatMoney(stolen)} চুরি করেছেন!`, 2800);
+
+        // Two separate non-blocking sound events tied to the SAME successful theft:
+        // 1) Thief: playful "হিহিহি" laugh SFX only (NO voice dialogue)
+        // 2) Victim: clear Bengali voice "কে আমার টাকা চুরি করল?"
+        try {
+          marketAudio.playSteal();
+          marketAudio.playThiefLaugh();
+        } catch {
+          // ignore audio failures so money transaction is never interrupted
+        }
+        schedule(() => {
+          try {
+            voiceEngine.speak(targetId, 'কে আমার টাকা চুরি করল?', settings.gender, {
+              interrupt: true,
+              allowRepeat: true,
+            });
+          } catch {
+            // ignore voice failures so money transaction is never interrupted
+          }
+        }, 420);
       }
     },
     [flashNotice, schedule, settings.gender]
@@ -1017,8 +1078,10 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       if (!me || !isBasicPowerAvailable(me, roundRef.current, eventRef.current)) return;
 
       if (me.basicPower === 'chor') {
+        if (stolenActorsThisRoundRef.current.has(me.id)) return;
+        setAiBusy(true);
         executeSteal(me, targetId);
-        schedule(runAIPowersAndEnterPick, getDelayMs(aiSpeedRef.current, 1050));
+        schedule(runAIPowersAndEnterPick, getDelayMs(aiSpeedRef.current, 1450));
       }
     },
     [aiBusy, executeSteal, phase, runAIPowersAndEnterPick, schedule]
@@ -1865,8 +1928,13 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const audioMuted = settings.musicMuted && settings.sfxMuted;
   const eligibleTargets = getAvailablePowerTargets(playerState, players);
   const affordableSet = useMemo(
-    () => new Set<ItemId>(getAffordableItems(playerState.coins)),
-    [playerState.coins]
+    () =>
+      new Set<ItemId>(
+        getAffordableItems(
+          Math.max(0, fromPaise(toPaise(playerState.coins) + toPaise(stealDeltas[playerState.id] ?? 0)))
+        )
+      ),
+    [playerState.coins, playerState.id, stealDeltas]
   );
   const demandRevealed = phase === 'REVEAL' || phase === 'CUSTOMERS' || phase === 'SUMMARY';
   const myBasic = BASIC_POWERS[playerState.basicPower];
@@ -1925,19 +1993,20 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       />
 
       {/* TOP COMPACT HUD */}
-      <header className="relative z-20 flex shrink-0 items-center justify-between gap-2 px-2.5 pt-2 sm:px-4 sm:pt-3">
-        <div className="board-card-soft flex items-center gap-2 rounded-xl px-3 py-1.5 sm:px-4 sm:py-2">
-          <div className="leading-tight">
-            <div className="font-display text-[15px] font-bold text-[#2b1f1a] tabular-nums sm:text-[17px] whitespace-nowrap">
+      <header className="relative z-20 flex shrink-0 items-center justify-between gap-1.5 px-2 pt-1.5 sm:gap-2 sm:px-4 sm:pt-3">
+        <div className="board-card-soft flex min-w-0 shrink items-center gap-1.5 rounded-xl px-2 py-1 sm:gap-2 sm:px-4 sm:py-2">
+          <div className="min-w-0 leading-tight">
+            <div className="font-display text-[12px] font-bold text-[#2b1f1a] tabular-nums sm:text-[17px] whitespace-nowrap">
               রাউন্ড {toBn(round)}/{toBn(TOTAL_ROUNDS)}
             </div>
-            <div className="text-[11px] font-semibold text-[#5c4334] sm:text-xs whitespace-nowrap">
-              {SEASONS[season].name} · {WEATHERS[weather].name}
+            <div className="truncate text-[9.5px] font-semibold text-[#5c4334] sm:text-xs whitespace-nowrap">
+              {SEASONS[season].name}
+              <span className="hidden sm:inline"> · {WEATHERS[weather].name}</span>
             </div>
           </div>
-          <span className="h-6 w-[1.5px] bg-[#2b1f1a]/15" aria-hidden="true" />
-          <div className="flex items-center gap-1.5">
-            <EventIcon eventId={event} className="h-5 w-5 shrink-0 sm:h-6 sm:w-6" />
+          <span className="h-5 w-[1.5px] shrink-0 bg-[#2b1f1a]/15 sm:h-6" aria-hidden="true" />
+          <div className="flex shrink-0 items-center gap-1">
+            <EventIcon eventId={event} className="h-4 w-4 shrink-0 sm:h-6 sm:w-6" />
             <span className="hidden text-xs font-bold text-[#3f2c22] sm:inline sm:text-sm whitespace-nowrap">
               {event === 'roadblock'
                 ? demandRevealed && blockedItem
@@ -1952,8 +2021,8 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           </div>
         </div>
 
-        {/* Utility Icons */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        {/* Utility & Navigation Icons (all guaranteed visible on small mobile screens) */}
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {(phase === 'CLAIM' || phase === 'POWER' || phase === 'PICK') && (
             <button
               type="button"
@@ -1961,10 +2030,11 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 marketAudio.playClick();
                 setAnnouncementsOpen(true);
               }}
-              className="game-btn flex h-10 items-center gap-1.5 rounded-xl bg-[#fef3c7] px-2.5 text-[13px] font-bold text-[#78350f] sm:h-11 sm:px-3.5 sm:text-sm whitespace-nowrap"
+              aria-label="বাজারের ঘোষণা দেখুন"
+              className="game-btn flex h-8 w-8 items-center justify-center gap-1.5 rounded-lg bg-[#fef3c7] text-[13px] font-bold text-[#78350f] sm:h-11 sm:w-auto sm:rounded-xl sm:px-3.5 sm:text-sm whitespace-nowrap"
               title="বাজারের ঘোষণা দেখুন"
             >
-              <Megaphone className="h-4 w-4 shrink-0 text-[#9a5a0c]" />
+              <Megaphone className="h-3.5 w-3.5 shrink-0 text-[#9a5a0c] sm:h-4 sm:w-4" />
               <span className="hidden sm:inline">ঘোষণা</span>
             </button>
           )}
@@ -1975,11 +2045,12 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               marketAudio.playClick();
               setNotebookOpen(true);
             }}
-            className="game-btn flex h-10 items-center gap-1.5 rounded-xl bg-[#fff7ea] px-3 text-[13px] font-bold text-[#2b1f1a] sm:h-11 sm:px-3.5 sm:text-sm whitespace-nowrap"
+            aria-label="বাজারের খাতা"
+            className="game-btn flex h-8 w-8 items-center justify-center gap-1.5 rounded-lg bg-[#fff7ea] text-[13px] font-bold text-[#2b1f1a] sm:h-11 sm:w-auto sm:rounded-xl sm:px-3.5 sm:text-sm whitespace-nowrap"
             title="বাজারের খাতা (N)"
           >
-            <BookOpen className="h-4 w-4 shrink-0 text-[#6e4128]" />
-            <span>খাতা</span>
+            <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#6e4128] sm:h-4 sm:w-4" />
+            <span className="hidden sm:inline">খাতা</span>
           </button>
 
           {fsSupported && (
@@ -1988,9 +2059,13 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               onClick={toggleFullscreen}
               aria-label={isFullscreen ? 'ফুলস্ক্রিন বন্ধ করুন' : 'ফুলস্ক্রিন করুন'}
               title={isFullscreen ? 'ফুলস্ক্রিন বন্ধ করুন' : 'ফুলস্ক্রিন করুন'}
-              className="game-btn flex h-10 w-10 items-center justify-center rounded-xl bg-[#fff7ea] text-[#2b1f1a] sm:h-11 sm:w-11"
+              className="game-btn flex h-8 w-8 items-center justify-center rounded-lg bg-[#fff7ea] text-[#2b1f1a] sm:h-11 sm:w-11 sm:rounded-xl"
             >
-              {isFullscreen ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+              {isFullscreen ? (
+                <Minimize2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              )}
             </button>
           )}
 
@@ -1998,9 +2073,14 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             type="button"
             onClick={onToggleMute}
             aria-label={audioMuted ? 'শব্দ চালু করুন' : 'শব্দ বন্ধ করুন'}
-            className="game-btn flex h-10 w-10 items-center justify-center rounded-xl bg-[#fff7ea] text-[#2b1f1a] sm:h-11 sm:w-11"
+            title={audioMuted ? 'শব্দ চালু করুন' : 'শব্দ বন্ধ করুন'}
+            className="game-btn flex h-8 w-8 items-center justify-center rounded-lg bg-[#fff7ea] text-[#2b1f1a] sm:h-11 sm:w-11 sm:rounded-xl"
           >
-            {audioMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            {audioMuted ? (
+              <VolumeX className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            ) : (
+              <Volume2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+            )}
           </button>
 
           <button
@@ -2010,9 +2090,10 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               onOpenSettings();
             }}
             aria-label="সেটিংস"
-            className="game-btn flex h-10 w-10 items-center justify-center rounded-xl bg-[#fff7ea] text-[#2b1f1a] sm:h-11 sm:w-11"
+            title="সেটিংস"
+            className="game-btn flex h-8 w-8 items-center justify-center rounded-lg bg-[#fff7ea] text-[#2b1f1a] sm:h-11 sm:w-11 sm:rounded-xl"
           >
-            <Settings className="h-4 w-4" />
+            <Settings className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </button>
 
           <button
@@ -2022,17 +2103,18 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               onExitToMenu();
             }}
             aria-label="মূল মেনু"
-            className="game-btn flex h-10 w-10 items-center justify-center rounded-xl bg-[#f4e2c2] text-[#2b1f1a] sm:h-11 sm:w-11"
+            title="মূল মেনু"
+            className="game-btn flex h-8 w-8 items-center justify-center rounded-lg bg-[#f4e2c2] text-[#2b1f1a] sm:h-11 sm:w-11 sm:rounded-xl"
           >
-            <Home className="h-4 w-4" />
+            <Home className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           </button>
         </div>
       </header>
 
       {/* FLOATING NOTICE TOAST */}
       {noticeBanner && (
-        <div className="pointer-events-none fixed top-16 left-1/2 z-30 w-[92%] max-w-md -translate-x-1/2 sm:top-20">
-          <div className="board-card anim-bubble rounded-xl bg-[#fef3c7] px-4 py-2.5 text-center text-[13px] font-bold leading-snug text-[#78350f] sm:text-[15px]">
+        <div className="pointer-events-none fixed top-[52px] left-1/2 z-30 w-[92%] max-w-md -translate-x-1/2 sm:top-20">
+          <div className="board-card anim-bubble rounded-xl bg-[#fef3c7] px-4 py-2 text-center text-[12.5px] font-bold leading-snug text-[#78350f] sm:py-2.5 sm:text-[15px]">
             {noticeBanner}
           </div>
         </div>
@@ -2644,6 +2726,11 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                       .filter((p) => !p.isHuman)
                       .map((opp) => {
                         const allowed = eligibleTargets.includes(opp.id);
+                        const oppBalancePaise = Math.max(
+                          0,
+                          toPaise(opp.coins) + toPaise(stealDeltas[opp.id] ?? 0)
+                        );
+                        const stealPreview = calculateThiefStealFromPaise(oppBalancePaise);
                         return (
                           <button
                             key={opp.id}
@@ -2657,7 +2744,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                             </span>
                             <span className="text-[11px] font-semibold text-[#9a5a0c] tabular-nums">
                               {allowed
-                                ? `আয়: ${formatMoney(opp.totalEarnedIncome ?? 0)} (২৫%: ${formatMoney(fromPaise(percentOfPaise(toPaise(opp.totalEarnedIncome ?? 0), 25)))})`
+                                ? `ব্যালেন্স: ${formatMoney(fromPaise(oppBalancePaise))} (${toBn(stealPreview.percentage)}%: ${formatMoney(fromPaise(stealPreview.stolenPaise))})`
                                 : 'আগের বার ছিল'}
                             </span>
                           </button>

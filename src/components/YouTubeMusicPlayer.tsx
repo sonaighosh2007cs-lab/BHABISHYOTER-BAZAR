@@ -385,7 +385,7 @@ export const YouTubeMusicPlayer: React.FC<YouTubeMusicPlayerProps> = ({
           onClick={() => onChangePrefs({ minimized: false })}
           aria-label={isPlaying ? 'Music playing — open player' : 'Open music player'}
           title={isPlaying ? 'Music playing (click to open)' : 'Music'}
-          className={`fixed top-[56px] right-2.5 z-30 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-2 transition-transform active:scale-95 sm:top-[68px] sm:right-4 ${
+          className={`fixed top-[52px] right-2 z-30 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-2 transition-transform active:scale-95 sm:top-[68px] sm:right-4 ${
             isPlaying
               ? 'anim-music-glow border-[#5eead4] bg-[#0f766e] text-[#fff8ee]'
               : 'border-[#2b1f1a]/65 bg-[#fff7ea]/90 text-[#2b1f1a] hover:bg-[#fef3c7]'
@@ -401,7 +401,7 @@ export const YouTubeMusicPlayer: React.FC<YouTubeMusicPlayerProps> = ({
         className={
           prefs.minimized
             ? 'pointer-events-none fixed top-0 left-0 h-0 w-0 overflow-hidden opacity-0'
-            : 'fixed top-[56px] right-2.5 left-2.5 z-30 mx-auto max-w-[300px] sm:top-[68px] sm:right-4 sm:left-auto sm:mx-0 sm:w-[292px]'
+            : 'fixed top-[52px] right-2 left-2 z-30 mx-auto max-w-[300px] sm:top-[68px] sm:right-4 sm:left-auto sm:mx-0 sm:w-[292px]'
         }
         aria-hidden={prefs.minimized}
       >
