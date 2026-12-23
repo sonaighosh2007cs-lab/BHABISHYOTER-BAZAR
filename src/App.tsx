@@ -17,8 +17,38 @@ import { TutorialModal } from './components/TutorialModal';
 import { SettingsModal } from './components/SettingsModal';
 import { GameBoard } from './components/GameBoard';
 import { VictoryScreen } from './components/VictoryScreen';
+import { MusicPlayerPrefs, YouTubeMusicPlayer } from './components/YouTubeMusicPlayer';
 
 const SETTINGS_KEY = 'bhobishyot_bazar_settings_v1';
+const MUSIC_SESSION_KEY = 'bhobishyot_bazar_music_session_v2';
+
+const DEFAULT_MUSIC_PREFS: MusicPlayerPrefs = {
+  minimized: true,
+  url: '',
+  volume: 60,
+  muted: false,
+  selectedArtist: 'talwinder',
+};
+
+function loadMusicPrefs(): MusicPlayerPrefs {
+  try {
+    const raw = sessionStorage.getItem(MUSIC_SESSION_KEY);
+    if (!raw) return DEFAULT_MUSIC_PREFS;
+    const parsed = JSON.parse(raw) as Partial<MusicPlayerPrefs>;
+    return {
+      minimized: parsed.minimized === undefined ? true : Boolean(parsed.minimized),
+      url: typeof parsed.url === 'string' ? parsed.url : '',
+      volume:
+        typeof parsed.volume === 'number' && Number.isFinite(parsed.volume)
+          ? Math.max(0, Math.min(100, Math.round(parsed.volume)))
+          : DEFAULT_MUSIC_PREFS.volume,
+      muted: Boolean(parsed.muted),
+      selectedArtist: parsed.selectedArtist === 'nfak' ? 'nfak' : 'talwinder',
+    };
+  } catch {
+    return DEFAULT_MUSIC_PREFS;
+  }
+}
 
 const DEFAULT_SETTINGS: GameSettings = {
   gender: 'boy',
@@ -55,6 +85,20 @@ export default function App() {
 
   const [finalPlayers, setFinalPlayers] = useState<PlayerState[]>([]);
   const [finalHistory, setFinalHistory] = useState<RoundRecord[]>([]);
+  const [musicPrefs, setMusicPrefs] = useState<MusicPlayerPrefs>(() => loadMusicPrefs());
+
+  // Remember player's music panel preferences for the current session only (not synced across players)
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(MUSIC_SESSION_KEY, JSON.stringify(musicPrefs));
+    } catch {
+      // ignore storage errors
+    }
+  }, [musicPrefs]);
+
+  const handleUpdateMusicPrefs = useCallback((patch: Partial<MusicPlayerPrefs>) => {
+    setMusicPrefs((prev) => ({ ...prev, ...patch }));
+  }, []);
 
   // Persist settings & sync audio engine
   useEffect(() => {
@@ -372,6 +416,12 @@ export default function App() {
           onClose={() => setShowSettings(false)}
         />
       )}
+
+      {/* === INDEPENDENT FLOATING YOUTUBE MUSIC PLAYER === */}
+      <YouTubeMusicPlayer
+        prefs={musicPrefs}
+        onChangePrefs={handleUpdateMusicPrefs}
+      />
     </div>
   );
 }
