@@ -1,5 +1,7 @@
 import {
   EventId,
+  getEffectiveNormalProfit,
+  getSoloMultiplier,
   ITEM_ORDER,
   ItemId,
   ITEMS,
@@ -20,6 +22,7 @@ export interface PublicGameSnapshot {
   history: RoundRecord[];
   publicClaims: Record<PlayerId, ItemId | null>;
   publicCoins: Record<PlayerId, number>;
+  publicTotalEarned?: Record<PlayerId, number>;
   spiedPick?: { targetId: PlayerId; itemId: ItemId } | null;
   warnedFakeRumourIds?: string[];
   verifiedAnnouncement?: { claim: MarketAnnouncement['claim']; isTrue: boolean } | null;
@@ -155,10 +158,7 @@ function computeExpectedScore(
 ): number {
   const profile = PROFILES[ai.id as Exclude<PlayerId, 'player'>];
   const def = ITEMS[item];
-  const normal =
-    snap.event === 'pujo' && (item === 'mishti' || item === 'phul')
-      ? def.normalProfit * 2
-      : def.normalProfit;
+  const normal = getEffectiveNormalProfit(item, snap.event);
 
   let estimatedOthers = 0;
 
@@ -199,7 +199,6 @@ function computeExpectedScore(
 
   const clampedSellers = Math.max(1, Math.min(5, 1 + Math.max(0, estimatedOthers)));
   let pActive = 0.4;
-  let bonusMult = 1;
 
   // Use ONLY verified announcement info (from active Keen Hearing), never unverified truth!
   const verifiedList: { claim: MarketAnnouncement['claim']; isTrue: boolean }[] = [];
@@ -233,10 +232,8 @@ function computeExpectedScore(
       pActive = v.isTrue ? 0.02 : 0.98;
     } else if (c.kind === 'double_profit' && c.item === item && v.isTrue) {
       pActive = 0.98;
-      bonusMult = Math.max(bonusMult, 2);
     } else if (c.kind === 'opportunity' && c.item === item && v.isTrue) {
       pActive = 0.98;
-      bonusMult = Math.max(bonusMult, 1.5);
     }
   }
 
@@ -246,8 +243,9 @@ function computeExpectedScore(
     pActive = ownIntel.includes(item) ? 0.99 : 0.01;
   }
 
+  const nextSoloMult = getSoloMultiplier((ai.soloEarnCounts?.[item] ?? 0) + 1);
   const expectedIfActive =
-    (clampedSellers <= 1.25 ? normal * 1.85 : normal / clampedSellers) * bonusMult;
+    clampedSellers <= 1.25 ? normal * nextSoloMult : normal / clampedSellers;
   const ev = pActive * expectedIfActive - def.investmentCost;
 
   const riskNudge = (profile.riskAppetite - 0.5) * (def.investmentCost * 0.65);
@@ -329,10 +327,11 @@ export function aiDecideBasicPower(
 
   if (ai.basicPower === 'chor') {
     if (targets.length === 0) return { useBasic: false };
+    const earnedMap: Partial<Record<PlayerId, number>> = snap.publicTotalEarned ?? {};
     const richest = [...targets].sort(
-      (a, b) => (snap.publicCoins[b] ?? 0) - (snap.publicCoins[a] ?? 0)
+      (a, b) => (earnedMap[b] ?? 0) - (earnedMap[a] ?? 0) || (snap.publicCoins[b] ?? 0) - (snap.publicCoins[a] ?? 0)
     )[0];
-    if ((snap.publicCoins[richest] ?? 0) < 6) return { useBasic: false };
+    if ((earnedMap[richest] ?? 0) < 4) return { useBasic: false };
     return {
       useBasic: true,
       targetId: richest,

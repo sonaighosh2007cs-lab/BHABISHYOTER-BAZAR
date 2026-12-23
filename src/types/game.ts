@@ -185,6 +185,8 @@ export interface PlayerState {
   lastPowerTarget: PlayerId | null;
   lastRoundEarned: number;
   lastRoundDelta: number;
+  totalEarnedIncome: number;
+  soloEarnCounts: Partial<Record<ItemId, number>>;
   claim: ItemId | null;
   pick: ItemId | null;
   switchedByDalal: boolean;
@@ -225,6 +227,8 @@ export interface RoundPlayerResult {
   normalShare: number;
   exclusiveBonus: boolean;
   exclusiveBonusAmount: number;
+  soloMultiplier: number;
+  soloEarnCount: number;
   announcementBonusKind: 'double_profit' | 'opportunity' | null;
   announcementBonusAmount: number;
   baseProfit: number; // normalShare + exclusiveBonusAmount + announcementBonusAmount
@@ -233,6 +237,7 @@ export interface RoundPlayerResult {
   attractionBonus: number;
   redirectedLoss: number;
   grossEarnings: number;
+  businessProfit: number; // grossEarnings - investmentCost (exact revenue minus expense)
   stealDelta: number;
   deceiverActive: boolean;
   deceiverGain: number;
@@ -244,10 +249,66 @@ export interface RoundPlayerResult {
   brokerLossPaid: number;
   brokerShareDelta: number;
   netDelta: number;
+  finalAwardedPoints: number;
   coinsAfter: number;
   recharged: boolean;
   usedBasicPower: BasicPowerId | null;
   usedSpecialPower: SpecialPowerId | null;
+}
+
+export type TransactionType =
+  | 'investment'
+  | 'market_sale'
+  | 'solo_bonus'
+  | 'honesty_bonus'
+  | 'thief_transfer'
+  | 'attraction_transfer'
+  | 'deceiver_transfer'
+  | 'broker_commission'
+  | 'broker_loss_comp';
+
+export interface FinancialTransaction {
+  id: string;
+  round: number;
+  type: TransactionType;
+  initiatorId: PlayerId | 'market';
+  initiatorName: string;
+  recipientId: PlayerId | 'market';
+  recipientName: string;
+  originalAmount: number;
+  percentageApplied: number | null;
+  amountTransferred: number;
+  remainingAmount: number;
+  finalBalance: number | null;
+  description: string;
+}
+
+export interface PointCalculationAuditEntry {
+  round: number;
+  playerId: PlayerId;
+  playerName: string;
+  coinsBefore: number;
+  actualEarnedPoints: number;
+  applicableBonusPoints: number;
+  deductedPoints: number;
+  calculatedNetDelta: number;
+  finalAwardedPoints: number;
+  coinsAfter: number;
+  breakdown: {
+    normalShare: number;
+    exclusiveBonusAmount: number;
+    announcementBonusAmount: number;
+    attractionBonus: number;
+    honestyBonus: number;
+    stealGain: number;
+    deceiverGain: number;
+    brokerProfitShareIn: number;
+    investmentCost: number;
+    redirectedLoss: number;
+    stealLoss: number;
+    deceiverLost: number;
+    brokerLossShareOut: number;
+  };
 }
 
 export interface RoundRecord {
@@ -261,6 +322,8 @@ export interface RoundRecord {
   rumours: Rumour[];
   results: RoundPlayerResult[];
   powerLogs: PowerLogEntry[];
+  pointAudit?: PointCalculationAuditEntry[];
+  transactions?: FinancialTransaction[];
   refillLeaderId?: PlayerId | null;
   refillSpecialPowerId?: SpecialPowerId | null;
 }
@@ -402,7 +465,7 @@ export const BASIC_POWERS: Record<BasicPowerId, BasicPowerDef> = {
   goyenda: {
     id: 'goyenda',
     name: 'মার্কেট ইন্টেলিজেন্স',
-    shortDesc: 'রাউন্ড ৩ থেকে চালু: শুধু বর্তমান রাউন্ডের আসল ২টি চালু ব্যবসা গোপনে দেখুন। (২টি লাভজনক রাউন্ডে রিফিল)',
+    shortDesc: 'রাউন্ড ৩ থেকে চালু: শুধু বর্তমান রাউন্ডের আসল ২টি চালু ব্যবসা গোপনে দেখুন (কোনো অতিরিক্ত আয় নেই)। (২টি লাভজনক রাউন্ডে রিফিল)',
     needsTarget: false,
     needsItem: false,
     timing: 'pre_lock',
@@ -411,7 +474,7 @@ export const BASIC_POWERS: Record<BasicPowerId, BasicPowerDef> = {
   chor: {
     id: 'chor',
     name: 'চোর',
-    shortDesc: 'একজনের কাছ থেকে সর্বোচ্চ ₹৮ চুরি করুন। (২টি লাভজনক রাউন্ডে রিফিল)',
+    shortDesc: 'একজনের এখন পর্যন্ত মোট অর্জিত ইনকামের ২৫% চুরি করুন (বর্তমান ব্যালেন্স নয়)। (২টি লাভজনক রাউন্ডে রিফিল)',
     needsTarget: true,
     needsItem: false,
     timing: 'pre_lock',
@@ -419,8 +482,8 @@ export const BASIC_POWERS: Record<BasicPowerId, BasicPowerDef> = {
   },
   ghoshok: {
     id: 'ghoshok',
-    name: 'ঘোষক',
-    shortDesc: 'রাউন্ড ১ থেকে চালু: পরের রাউন্ডের আসল চালু ব্যবসা গোপনে দেখে ১টি ভুয়া ঘোষণা প্রকাশ করুন। (২টি লাভজনক রাউন্ডে রিফিল)',
+    name: 'Future Predict',
+    shortDesc: 'রাউন্ড ১ থেকে চালু: পরবর্তী রাউন্ডে কোন ২টি ব্যবসা চালু হতে পারে তার পূর্বাভাস দেখুন (কোনো অতিরিক্ত আয় নেই)। (২টি লাভজনক রাউন্ডে রিফিল)',
     needsTarget: false,
     needsItem: true,
     timing: 'pre_lock',
@@ -429,7 +492,7 @@ export const BASIC_POWERS: Record<BasicPowerId, BasicPowerDef> = {
   dalal: {
     id: 'dalal',
     name: 'দালাল',
-    shortDesc: 'সবাই বেছে নেওয়ার পর আপনার ব্যবসাটি কতজন নিয়েছে জেনে বদলানোর সুযোগ নিন। সাথে শুধু সেই রাউন্ডে অন্যদের লাভের ২৫% পাবেন ও ক্ষতির ২৫% ক্ষতিপূরণ দেবেন। (২টি লাভজনক রাউন্ডে রিফিল)',
+    shortDesc: 'সবাই বেছে নেওয়ার পর আপনার ব্যবসাটি কতজন নিয়েছে জেনে বদলানোর সুযোগ নিন। সাথে শুধু সেই রাউন্ডে অন্যদের লাভের ৫০% পাবেন ও ক্ষতির ২৫% ক্ষতিপূরণ দেবেন। (২টি লাভজনক রাউন্ডে রিফিল)',
     needsTarget: false,
     needsItem: false,
     timing: 'post_lock',
@@ -443,7 +506,7 @@ export const SPECIAL_POWERS: Record<SpecialPowerId, SpecialPowerDef> = {
   deceiver: {
     id: 'deceiver',
     name: 'ধোঁকাবাজ',
-    shortDesc: 'যেকোনো ১টি রাউন্ডে চালু করুন: সেই রাউন্ডে অন্য সব খেলোয়াড়ের অর্জিত পজিটিভ লাভ আপনার অ্যাকাউন্টে চলে আসবে!',
+    shortDesc: 'যেকোনো ১টি রাউন্ডে চালু করুন: সেই রাউন্ডে অন্য সব লাভবান খেলোয়াড়ের ইনকামের ৭৫% আপনি পাবেন (তারা বাকি ২৫% পাবে)।',
     activationType: 'active',
     color: '#6d28d9',
   },
@@ -531,7 +594,7 @@ export const EVENTS: Record<EventId, EventDef> = {
   pujo: {
     id: 'pujo',
     name: 'পুজোর ভিড়',
-    shortDesc: 'উৎসবের দিন! মিষ্টি ও ফুল যদি চালু ব্যবসা হয়, স্বাভাবিক লাভ দ্বিগুণ হবে।',
+    shortDesc: 'উৎসবের দিন! বাজারে আনন্দের আমেজ, তবে সব ব্যবসার লাভ স্বাভাবিক (1x) থাকবে।',
     color: '#c2410c',
   },
   roadblock: {
@@ -588,8 +651,46 @@ export function toBn(value: number | string): string {
   return String(value).replace(/\d/g, (d) => BN_DIGITS[Number(d)] ?? d);
 }
 
+/**
+ * Exact integer-paise currency primitives.
+ * All financial calculations run strictly in integer paise (₹1 = 100 paise)
+ * to eliminate IEEE 754 floating-point drift and rounding creation/loss of money.
+ */
+export function toPaise(rupees: number): number {
+  return Math.round((rupees + Number.EPSILON) * 100);
+}
+
+export function fromPaise(paise: number): number {
+  return Math.round(paise) / 100;
+}
+
+/**
+ * Computes exact integer-paise percentage using consistent half-up rounding.
+ * Caller always assigns (originalPaise - takenPaise) as the remaining share
+ * so total distributed ALWAYS equals originalPaise.
+ */
+export function percentOfPaise(amountPaise: number, percent: number): number {
+  const safe = Math.round(amountPaise);
+  const abs = Math.abs(safe);
+  const res = Math.floor((abs * percent + 50) / 100);
+  return safe < 0 ? -res : res;
+}
+
+/**
+ * Splits totalPaise across `parts` recipients so the sum equals totalPaise EXACTLY.
+ * Any remainder paise (at most parts - 1) are distributed +1 paisa each to the first recipients.
+ */
+export function splitPaiseEqually(totalPaise: number, parts: number): number[] {
+  if (parts <= 0) return [];
+  const sign = totalPaise < 0 ? -1 : 1;
+  const abs = Math.abs(Math.round(totalPaise));
+  const base = Math.floor(abs / parts);
+  const remainder = abs - base * parts;
+  return Array.from({ length: parts }, (_, idx) => sign * (base + (idx < remainder ? 1 : 0)));
+}
+
 export function roundMoney(val: number): number {
-  return Math.round(val * 100) / 100;
+  return fromPaise(toPaise(val));
 }
 
 export function formatMoney(val: number): string {
@@ -601,26 +702,29 @@ export function formatMoney(val: number): string {
   return rounded < 0 ? `-₹${bn}` : `₹${bn}`;
 }
 
-export function getEffectiveNormalProfit(itemId: ItemId, event: EventId): number {
-  const normal = ITEMS[itemId].normalProfit;
-  if (event === 'pujo' && (itemId === 'mishti' || itemId === 'phul')) {
-    return normal * 2;
-  }
-  return normal;
+export function getEffectiveNormalProfit(itemId: ItemId, _event: EventId): number {
+  return ITEMS[itemId].normalProfit;
+}
+
+export function getSoloMultiplier(soloEarnCount: number): number {
+  if (soloEarnCount === 1) return 1.5;
+  if (soloEarnCount === 2) return 1.3;
+  return 1;
 }
 
 export function calculateItemPayout(
   itemId: ItemId,
   sellersCount: number,
   event: EventId,
-  isActive: boolean
+  isActive: boolean,
+  soloStage = 1
 ): number {
   if (!isActive || sellersCount <= 0) {
     return 0;
   }
   const normal = getEffectiveNormalProfit(itemId, event);
   if (sellersCount === 1) {
-    return roundMoney(normal * 2);
+    return roundMoney(normal * getSoloMultiplier(soloStage));
   }
   return roundMoney(normal / sellersCount);
 }

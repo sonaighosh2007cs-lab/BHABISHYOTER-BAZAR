@@ -17,7 +17,9 @@ import {
   BASIC_POWERS,
   EmojiOption,
   EventId,
+  FinancialTransaction,
   formatMoney,
+  fromPaise,
   GameSettings,
   getBasicPowerCooldownRemaining,
   getEffectiveNormalProfit,
@@ -28,6 +30,7 @@ import {
   ITEMS,
   MarketAnnouncement,
   MarketIntelReport,
+  percentOfPaise,
   PICK_TIMER_SECONDS,
   PlayerId,
   PlayerSetup,
@@ -42,9 +45,11 @@ import {
   SPECIAL_POWERS,
   SpecialPowerId,
   toBn,
+  toPaise,
   TOTAL_ROUNDS,
 } from '../types/game';
 import {
+  commitRoundRecordOnce,
   countSellers,
   createInitialPlayers,
   evaluateRound5LeaderBonus,
@@ -54,6 +59,7 @@ import {
   getAnnouncerIntel,
   getAvailablePowerTargets,
   getMarketIntelligenceIntel,
+  getPlayerCalculationLines,
   makeCustomFalseRumour,
   makePowerFakeRumour,
   pickRoundEvent,
@@ -228,12 +234,17 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   const recentTemplateKeysRef = useRef<string[]>([]);
   const powerLogsRef = useRef<PowerLogEntry[]>(powerLogs);
   const stealDeltasRef = useRef<Record<PlayerId, number>>(stealDeltas);
+  const pendingTransactionsRef = useRef<FinancialTransaction[]>([]);
   const roundRef = useRef<number>(round);
   const round5RefillDoneRef = useRef(false);
   const weatherHistoryRef = useRef<WeatherId[]>([]);
   const aiSpeedRef = useRef(settings.aiSpeed);
   const mountedRef = useRef(true);
   const pickLockedRef = useRef(false);
+  const dalalDecisionLockedRef = useRef(false);
+  const resolvedRoundsRef = useRef<Set<number>>(new Set());
+  const appliedHistoryRoundsRef = useRef<Set<number>>(new Set());
+  const stolenActorsThisRoundRef = useRef<Set<PlayerId>>(new Set());
   const customerDoneRef = useRef(false);
   const customerTimerRef = useRef<number | null>(null);
   const pendingSummaryRef = useRef<{
@@ -278,22 +289,13 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     aiSpeedRef.current = settings.aiSpeed;
   }, [settings.aiSpeed]);
 
-  // Speak every new character speech bubble aloud in Bengali
+  // Automatic bubble speech removed: voice plays ONLY when the player selects an option (or on road bump NPC events).
   const prevBubblesRef = useRef<Record<PlayerId, string | null>>({ ...EMPTY_BUBBLES });
   useEffect(() => {
     if (phase === 'EVENT') {
       prevBubblesRef.current = { ...EMPTY_BUBBLES };
-      return;
     }
-    players.forEach((p) => {
-      const nextText = p.bubbleText;
-      const prevText = prevBubblesRef.current[p.id];
-      if (nextText && nextText !== prevText) {
-        voiceEngine.speak(p.id, nextText, settings.gender, { interrupt: p.isHuman });
-      }
-      prevBubblesRef.current[p.id] = nextText;
-    });
-  }, [players, phase, settings.gender]);
+  }, [phase]);
 
   const schedule = useCallback((fn: () => void, ms: number) => {
     const id = window.setTimeout(() => {
@@ -377,9 +379,17 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         bablu: 50,
         gopal: 50,
       };
+      const publicTotalEarned: Record<PlayerId, number> = {
+        player: 0,
+        ratanda: 0,
+        mitali: 0,
+        bablu: 0,
+        gopal: 0,
+      };
       playersRef.current.forEach((p) => {
         publicClaims[p.id] = p.claim;
         publicCoins[p.id] = p.coins;
+        publicTotalEarned[p.id] = p.totalEarnedIncome ?? 0;
       });
       return {
         round: roundRef.current,
@@ -388,6 +398,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         history: historyRef.current,
         publicClaims,
         publicCoins,
+        publicTotalEarned,
         ...overrides,
       };
     },
@@ -450,7 +461,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       setAiBusy(true);
 
       const claimLine = `আমি আজ ${ITEMS[itemId].name} বিক্রি করব!`;
-      prevBubblesRef.current.player = null;
+      voiceEngine.speak('player', claimLine, settings.gender, { interrupt: true });
       setPlayers((prev) =>
         prev.map((p) =>
           p.id === 'player'
@@ -495,14 +506,16 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         }, delay);
       });
     },
-    [aiBusy, buildAISnapshot, phase, schedule, startPowerPhase]
+    [aiBusy, buildAISnapshot, phase, schedule, settings.gender, startPowerPhase]
   );
 
   // Execute Basic Power: Thief (চোর) — countered by Special Power: Tala (তালা)!
   const executeSteal = useCallback(
     (actor: PlayerState, targetId: PlayerId) => {
+      if (stolenActorsThisRoundRef.current.has(actor.id)) return;
       const target = playersRef.current.find((p) => p.id === targetId);
       if (!target) return;
+      stolenActorsThisRoundRef.current.add(actor.id);
 
       const hasActiveTala =
         target.specialPower === 'tala' && target.specialPowerCharges > 0;
@@ -519,43 +532,58 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           blockedBy: 'tala',
           description: `${actor.name} ${target.name}-এর কাছ থেকে চুরি করতে গিয়েছিলেন, কিন্তু তালা চুরি আটকে দিয়েছে—তালা এখন ব্যবহৃত হয়ে গেছে!`,
         };
-        setPowerLogs((prev) => [...prev, log]);
-        setPlayers((prev) =>
-          prev.map((p) => {
-            if (p.id === actor.id) {
-              return {
-                ...p,
-                basicPowerCharges: 0,
-                basicPowerUsedRound: roundRef.current,
-                profitableRoundsSinceBasicUse: 0,
-                basicPowerRevealed: true,
-                armedBasicPower: true,
-                lastPowerTarget: targetId,
-                mood: 'surprised',
-                bubbleText: 'আরে! তালা মারা!',
-                bubbleTone: 'alert',
-              };
-            }
-            if (p.id === targetId) {
-              // Lock is consumed after successfully blocking a theft attempt!
-              return {
-                ...p,
-                specialPowerCharges: 0,
-                specialPowerUsed: true,
-                specialPowerRevealed: true,
-                mood: 'happy',
-                bubbleText: 'তালা চুরি আটকে দিয়েছে!',
-                bubbleTone: 'happy',
-              };
-            }
-            return p;
-          })
-        );
+        const nextLogs = [...powerLogsRef.current, log];
+        powerLogsRef.current = nextLogs;
+        setPowerLogs(nextLogs);
+        const nextPlayers = playersRef.current.map((p) => {
+          if (p.id === actor.id) {
+            return {
+              ...p,
+              basicPowerCharges: 0,
+              basicPowerUsedRound: roundRef.current,
+              profitableRoundsSinceBasicUse: 0,
+              basicPowerRevealed: true,
+              armedBasicPower: true,
+              lastPowerTarget: targetId,
+              mood: 'surprised' as const,
+              bubbleText: 'আরে! তালা মারা!',
+              bubbleTone: 'alert' as const,
+            };
+          }
+          if (p.id === targetId) {
+            // Lock is consumed after successfully blocking a theft attempt!
+            return {
+              ...p,
+              specialPowerCharges: 0,
+              specialPowerUsed: true,
+              specialPowerRevealed: true,
+              mood: 'happy' as const,
+              bubbleText: 'তালা চুরি আটকে দিয়েছে!',
+              bubbleTone: 'happy' as const,
+            };
+          }
+          return p;
+        });
+        playersRef.current = nextPlayers;
+        setPlayers(nextPlayers);
         flashNotice(`${target.name}-এর তালা চুরি আটকে দিয়েছে—তালা এখন ব্যবহৃত হয়ে গেছে!`, 2800);
       } else {
-        const avail = Math.max(0, roundMoney(target.coins + (stealDeltasRef.current[targetId] ?? 0)));
-        const stolen = Math.min(8, Math.floor(avail));
+        // Thief (চোর): steals 25% of target's TOTAL EARNED INCOME so far in exact integer paise,
+        // capped only by target's available balance so balance never goes negative.
+        const earnedPaise = toPaise(Math.max(0, target.totalEarnedIncome ?? 0));
+        const earnedSharePaise = percentOfPaise(earnedPaise, 25);
+        const availPaise = Math.max(
+          0,
+          toPaise(target.coins) + toPaise(stealDeltasRef.current[targetId] ?? 0)
+        );
+        const stolenPaise = Math.min(earnedSharePaise, availPaise);
+        const stolen = fromPaise(stolenPaise);
         marketAudio.playSteal();
+        if (actor.isHuman) {
+          voiceEngine.speak('player', `${formatMoney(stolen)} চুরি করলাম!`, settings.gender, {
+            interrupt: true,
+          });
+        }
         const log: PowerLogEntry = {
           actorId: actor.id,
           actorName: actor.name,
@@ -564,47 +592,71 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           targetId,
           targetName: target.name,
           amount: stolen,
-          description: `${actor.name} ${target.name}-এর কাছ থেকে ${formatMoney(stolen)} চুরি করেছেন!`,
+          description: `${actor.name} ${target.name}-এর মোট অর্জিত আয়ের ২৫% (${formatMoney(stolen)}) চুরি করেছেন!`,
         };
-        setPowerLogs((prev) => [...prev, log]);
-        setStealDeltas((prev) => ({
-          ...prev,
-          [actor.id]: roundMoney((prev[actor.id] ?? 0) + stolen),
-          [targetId]: roundMoney((prev[targetId] ?? 0) - stolen),
-        }));
+        const nextLogs = [...powerLogsRef.current, log];
+        powerLogsRef.current = nextLogs;
+        setPowerLogs(nextLogs);
+        // Record exact Thief transaction atomically in integer paise
+        pendingTransactionsRef.current = [
+          ...pendingTransactionsRef.current,
+          {
+            id: `tx-${roundRef.current}-thief-${pendingTransactionsRef.current.length + 1}`,
+            round: roundRef.current,
+            type: 'thief_transfer',
+            initiatorId: actor.id,
+            initiatorName: actor.name,
+            recipientId: actor.id,
+            recipientName: actor.name,
+            originalAmount: fromPaise(earnedPaise),
+            percentageApplied: 25,
+            amountTransferred: stolen,
+            remainingAmount: fromPaise(Math.max(0, availPaise - stolenPaise)),
+            finalBalance: null,
+            description: `${actor.name} ${target.name}-এর মোট অর্জিত আয় (${formatMoney(fromPaise(earnedPaise))})-এর ২৫% (${formatMoney(stolen)}) চুরি করেছেন।`,
+          },
+        ];
+        // Update stealDeltasRef synchronously so back-to-back steals never read stale balances!
+        const nextDeltas: Record<PlayerId, number> = {
+          ...stealDeltasRef.current,
+          [actor.id]: fromPaise(toPaise(stealDeltasRef.current[actor.id] ?? 0) + stolenPaise),
+          [targetId]: fromPaise(toPaise(stealDeltasRef.current[targetId] ?? 0) - stolenPaise),
+        };
+        stealDeltasRef.current = nextDeltas;
+        setStealDeltas(nextDeltas);
         setFloatingCoins({ [actor.id]: stolen, [targetId]: -stolen });
         schedule(() => setFloatingCoins({}), 1700);
-        setPlayers((prev) =>
-          prev.map((p) => {
-            if (p.id === actor.id) {
-              return {
-                ...p,
-                basicPowerCharges: 0,
-                basicPowerUsedRound: roundRef.current,
-                profitableRoundsSinceBasicUse: 0,
-                basicPowerRevealed: true,
-                armedBasicPower: true,
-                lastPowerTarget: targetId,
-                mood: 'happy',
-                bubbleText: `${formatMoney(stolen)} পেলাম!`,
-                bubbleTone: 'happy',
-              };
-            }
-            if (p.id === targetId) {
-              return {
-                ...p,
-                mood: 'sad',
-                bubbleText: `ইশ! ${formatMoney(stolen)} গেল!`,
-                bubbleTone: 'alert',
-              };
-            }
-            return p;
-          })
-        );
+        const nextPlayers = playersRef.current.map((p) => {
+          if (p.id === actor.id) {
+            return {
+              ...p,
+              basicPowerCharges: 0,
+              basicPowerUsedRound: roundRef.current,
+              profitableRoundsSinceBasicUse: 0,
+              basicPowerRevealed: true,
+              armedBasicPower: true,
+              lastPowerTarget: targetId,
+              mood: 'happy' as const,
+              bubbleText: `${formatMoney(stolen)} পেলাম!`,
+              bubbleTone: 'happy' as const,
+            };
+          }
+          if (p.id === targetId) {
+            return {
+              ...p,
+              mood: 'sad' as const,
+              bubbleText: `ইশ! ${formatMoney(stolen)} গেল!`,
+              bubbleTone: 'alert' as const,
+            };
+          }
+          return p;
+        });
+        playersRef.current = nextPlayers;
+        setPlayers(nextPlayers);
         flashNotice(`${actor.name} ${target.name}-এর ${formatMoney(stolen)} চুরি করেছেন!`, 2800);
       }
     },
-    [flashNotice, schedule]
+    [flashNotice, schedule, settings.gender]
   );
 
   // Run all 4 AIs' Basic & Special Power decisions sequentially, then enter PICK
@@ -648,59 +700,59 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       const spDecision = aiDecideActiveSpecialPower(ai, snap);
       if (spDecision.useSpecial && ai.specialPower === 'akarshon') {
         marketAudio.playPower();
-        setPlayers((prev) =>
-          prev.map((p) =>
-            p.id === ai.id
-              ? {
-                  ...p,
-                  specialPowerCharges: 0,
-                  specialPowerUsed: true,
-                  specialPowerRevealed: true,
-                  attractionActiveThisRound: true,
-                  bubbleText: spDecision.bubble ?? 'ক্রেতা আকর্ষণ সক্রিয়!',
-                  bubbleTone: 'happy',
-                }
-              : p
-          )
+        const nextPlayers = playersRef.current.map((p) =>
+          p.id === ai.id
+            ? {
+                ...p,
+                specialPowerCharges: 0,
+                specialPowerUsed: true,
+                specialPowerRevealed: true,
+                attractionActiveThisRound: true,
+                bubbleText: spDecision.bubble ?? 'ক্রেতা আকর্ষণ সক্রিয়!',
+                bubbleTone: 'happy' as const,
+              }
+            : p
         );
+        playersRef.current = nextPlayers;
+        setPlayers(nextPlayers);
         flashNotice(`${ai.name}: ক্রেতা আকর্ষণ সক্রিয় (১ রাউন্ড)!`, 2200);
       } else if (spDecision.useSpecial && ai.specialPower === 'deceiver') {
         marketAudio.playPower();
-        setPlayers((prev) =>
-          prev.map((p) =>
-            p.id === ai.id
-              ? {
-                  ...p,
-                  specialPowerCharges: 0,
-                  specialPowerUsed: true,
-                  specialPowerRevealed: true,
-                  deceiverActiveThisRound: true,
-                  bubbleText: spDecision.bubble ?? 'ধোঁকাবাজ সক্রিয়!',
-                  bubbleTone: 'bluff',
-                }
-              : p
-          )
+        const nextPlayers = playersRef.current.map((p) =>
+          p.id === ai.id
+            ? {
+                ...p,
+                specialPowerCharges: 0,
+                specialPowerUsed: true,
+                specialPowerRevealed: true,
+                deceiverActiveThisRound: true,
+                bubbleText: spDecision.bubble ?? 'ধোঁকাবাজ সক্রিয়!',
+                bubbleTone: 'bluff' as const,
+              }
+            : p
         );
+        playersRef.current = nextPlayers;
+        setPlayers(nextPlayers);
         flashNotice(`${ai.name}: ধোঁকাবাজ সক্রিয় করেছেন!`, 2200);
       } else if (spDecision.useSpecial && ai.specialPower === 'paka_kan') {
         const currentR = roundRef.current;
         marketAudio.playPower();
-        setPlayers((prev) =>
-          prev.map((p) =>
-            p.id === ai.id
-              ? {
-                  ...p,
-                  specialPowerCharges: 0,
-                  specialPowerUsed: true,
-                  specialPowerRevealed: true,
-                  specialPowerCooldownUntilRound: currentR + 5,
-                  keenHearingActiveThisRound: true,
-                  bubbleText: spDecision.bubble ?? 'পাকা কান ব্যবহার করলাম!',
-                  bubbleTone: 'happy',
-                }
-              : p
-          )
+        const nextPlayers = playersRef.current.map((p) =>
+          p.id === ai.id
+            ? {
+                ...p,
+                specialPowerCharges: 0,
+                specialPowerUsed: true,
+                specialPowerRevealed: true,
+                specialPowerCooldownUntilRound: currentR + 5,
+                keenHearingActiveThisRound: true,
+                bubbleText: spDecision.bubble ?? 'পাকা কান ব্যবহার করলাম!',
+                bubbleTone: 'happy' as const,
+              }
+            : p
         );
+        playersRef.current = nextPlayers;
+        setPlayers(nextPlayers);
         flashNotice(`${ai.name} পাকা কান ব্যবহার করে ঘোষণা যাচাই করেছেন!`, 2200);
       }
 
@@ -746,7 +798,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             powerKind: 'basic',
             powerId: 'ghoshok',
             itemId: fakeItemId,
-            description: `${ai.name} ঘোষক ব্যবহার করে রাউন্ড ${toBn(nextR)}-এর জন্য একটি ঘোষণা প্রকাশ করেছেন!`,
+            description: `${ai.name} Future Predict ব্যবহার করে রাউন্ড ${toBn(nextR)}-এর জন্য একটি পূর্বাভাস ঘোষণা প্রকাশ করেছেন!`,
           },
         ]);
         setPlayers((prev) =>
@@ -806,17 +858,17 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         flashNotice(`${ai.name} মার্কেট ইন্টেলিজেন্স সক্রিয় করেছেন।`, 2000);
         schedule(processNextAI, getDelayMs(aiSpeedRef.current, 700));
       } else if (ai.basicPower === 'dalal') {
-        setPlayers((prev) =>
-          prev.map((p) =>
-            p.id === ai.id
-              ? {
-                  ...p,
-                  armedBasicPower: true,
-                  bubbleText: basicDecision.bubble ?? null,
-                }
-              : p
-          )
+        const nextPlayers = playersRef.current.map((p) =>
+          p.id === ai.id
+            ? {
+                ...p,
+                armedBasicPower: true,
+                bubbleText: basicDecision.bubble ?? null,
+              }
+            : p
         );
+        playersRef.current = nextPlayers;
+        setPlayers(nextPlayers);
         schedule(processNextAI, getDelayMs(aiSpeedRef.current, 550));
       } else {
         processNextAI();
@@ -840,6 +892,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       return;
     }
     marketAudio.playPower();
+    voiceEngine.speak('player', 'ক্রেতা আকর্ষণ সক্রিয়!', settings.gender, { interrupt: true });
     setPlayers((prev) =>
       prev.map((p) =>
         p.id === 'player'
@@ -856,7 +909,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       )
     );
     flashNotice('ক্রেতা আকর্ষণ সক্রিয়! সক্রিয় দোকান হলে ক্রেতারা আপনার দিকে আসবে।', 2800);
-  }, [aiBusy, flashNotice, phase]);
+  }, [aiBusy, flashNotice, phase, settings.gender]);
 
   // Human manually activates Deceiver (ধোঁকাবাজ) during POWER or PICK (before lock)
   const handleHumanActivateDeceiver = useCallback(() => {
@@ -872,6 +925,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       return;
     }
     marketAudio.playPower();
+    voiceEngine.speak('player', 'ধোঁকাবাজ সক্রিয়! অন্যদের লাভের পঁচাত্তর শতাংশ আমার!', settings.gender, {
+      interrupt: true,
+    });
     setPlayers((prev) =>
       prev.map((p) =>
         p.id === 'player'
@@ -881,14 +937,14 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               specialPowerUsed: true,
               specialPowerRevealed: true,
               deceiverActiveThisRound: true,
-              bubbleText: 'ধোঁকাবাজ সক্রিয়—সবার লাভ আমার!',
+              bubbleText: 'ধোঁকাবাজ সক্রিয়—৭৫% লাভ আমার!',
               bubbleTone: 'bluff',
             }
           : p
       )
     );
-    flashNotice('ধোঁকাবাজ সক্রিয়! এই রাউন্ডের ফলাফল শেষে অন্যদের সব পজিটিভ লাভ আপনার হবে।', 3000);
-  }, [aiBusy, flashNotice, phase]);
+    flashNotice('ধোঁকাবাজ সক্রিয়! এই রাউন্ডের ফলাফল শেষে অন্যদের পজিটিভ লাভের ৭৫% আপনার হবে।', 3000);
+  }, [aiBusy, flashNotice, phase, settings.gender]);
 
   // Human manually activates Keen Hearing (পাকা কান) via the button below announcements
   const handleHumanActivateKeenHearing = useCallback(() => {
@@ -904,6 +960,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       return;
     }
     marketAudio.playPower();
+    voiceEngine.speak('player', 'পাকা কান দিয়ে সত্য জেনে নিলাম!', settings.gender, { interrupt: true });
     setPlayers((prev) =>
       prev.map((p) =>
         p.id === 'player'
@@ -921,7 +978,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       )
     );
     flashNotice('পাকা কান সক্রিয়! এই রাউন্ডের ঘোষণার আসল সত্য/মিথ্যা শুধু আপনার জন্য দেখানো হচ্ছে।', 3000);
-  }, [flashNotice]);
+  }, [flashNotice, settings.gender]);
 
   // Human Basic Power actions
   const handlePlayerSkipBasic = useCallback(() => {
@@ -936,6 +993,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     if (!me || me.basicPower !== 'dalal' || !isBasicPowerAvailable(me, roundRef.current, eventRef.current)) return;
 
     marketAudio.playPower();
+    voiceEngine.speak('player', 'দালাল প্রস্তুত!', settings.gender, { interrupt: true });
     setPlayers((prev) =>
       prev.map((p) =>
         p.id === 'player'
@@ -948,9 +1006,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
           : p
       )
     );
-    flashNotice('দালাল সক্রিয়! বাছাইয়ের পর বদলানোর সুযোগ ও এই রাউন্ডে ২৫% লাভ-ক্ষতি শেয়ার পাবেন।', 2600);
+    flashNotice('দালাল সক্রিয়! বাছাইয়ের পর বদলানোর সুযোগ ও এই রাউন্ডে ৫০% লাভ / ২৫% ক্ষতি শেয়ার পাবেন।', 2800);
     runAIPowersAndEnterPick();
-  }, [aiBusy, flashNotice, phase, runAIPowersAndEnterPick]);
+  }, [aiBusy, flashNotice, phase, runAIPowersAndEnterPick, settings.gender]);
 
   const handlePlayerTargetBasic = useCallback(
     (targetId: PlayerId) => {
@@ -1040,6 +1098,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     setPowerMode('item');
 
     marketAudio.playPower();
+    voiceEngine.speak('player', 'ফিউচার প্রেডিক্ট সক্রিয়!', settings.gender, { interrupt: true });
     setPlayers((prev) =>
       prev.map((p) =>
         p.id === 'player'
@@ -1049,14 +1108,14 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               basicPowerUsedRound: currentR,
               profitableRoundsSinceBasicUse: 0,
               basicPowerRevealed: true,
-              bubbleText: 'ঘোষক সক্রিয়—পরের রাউন্ডের ঘোষণা লিখছি!',
+              bubbleText: 'Future Predict সক্রিয়—পরের রাউন্ডের পূর্বাভাস দেখছি!',
               bubbleTone: 'bluff',
             }
           : p
       )
     );
-    flashNotice(`রাউন্ড ${toBn(nextR)}-এর আসল চালু ব্যবসা গোপনে দেখানো হয়েছে! এখন ১টি ভুয়া ঘোষণা লিখুন।`, 2800);
-  }, [aiBusy, flashNotice, phase]);
+    flashNotice(`Future Predict: রাউন্ড ${toBn(nextR)}-এর পূর্বাভাস দেখানো হয়েছে (কোনো অতিরিক্ত আয় নেই)। এখন ১টি ঘোষণা লিখুন।`, 2800);
+  }, [aiBusy, flashNotice, phase, settings.gender]);
 
   // Human publishes 1 custom false announcement for the NEXT round (R+1)
   const handleHumanPublishFalseAnnouncement = useCallback(() => {
@@ -1091,7 +1150,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         powerKind: 'basic',
         powerId: 'ghoshok',
         itemId: fake.itemId,
-        description: `আপনি ঘোষক ব্যবহার করে রাউন্ড ${toBn(targetR)}-এর জন্য একটি ভুয়া ঘোষণা প্রকাশ করেছেন।`,
+        description: `আপনি Future Predict ব্যবহার করে রাউন্ড ${toBn(targetR)}-এর জন্য একটি ঘোষণা প্রকাশ করেছেন।`,
       },
     ]);
     setPlayers((prev) =>
@@ -1121,13 +1180,19 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   // === REVEAL, CUSTOMERS & SUMMARY ===
 
   const runRevealSequence = useCallback(() => {
+    const currentRound = roundRef.current;
+    // Strict idempotency guard: NEVER resolve or apply the same round twice!
+    if (resolvedRoundsRef.current.has(currentRound)) return;
+    resolvedRoundsRef.current.add(currentRound);
+    dalalDecisionLockedRef.current = true;
+
     setPostLockInfo(null);
     setPhase('REVEAL');
     setRevealedIds([]);
     setFloatingCoins({});
 
     const { updatedPlayers, record, blockedItem: nextBlocked } = resolveRoundEnd({
-      round: roundRef.current,
+      round: currentRound,
       event: eventRef.current,
       activeItems: activeItemsRef.current,
       announcements: announcementsRef.current,
@@ -1137,6 +1202,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       players: playersRef.current,
       stealDeltas: stealDeltasRef.current,
       powerLogs: powerLogsRef.current,
+      priorTransactions: pendingTransactionsRef.current,
     });
 
     setBlockedItem(nextBlocked);
@@ -1153,13 +1219,13 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         setRevealedIds((prev) => (prev.includes(pid) ? prev : [...prev, pid]));
         const res = record.results.find((r) => r.playerId === pid);
         if (res) {
-          setFloatingCoins((prev) => ({ ...prev, [pid]: res.netDelta }));
+          setFloatingCoins((prev) => ({ ...prev, [pid]: res.finalAwardedPoints }));
           if (pid === 'player') {
             if (res.exclusiveBonus || res.attractionBonus > 0) {
               marketAudio.playCoin(4);
-            } else if (res.netDelta > 0) {
+            } else if (res.finalAwardedPoints > 0) {
               marketAudio.playCoin(2);
-            } else if (!res.isActive || res.netDelta < 0) {
+            } else if (!res.isActive || res.finalAwardedPoints < 0) {
               marketAudio.playSad();
             } else {
               marketAudio.playCoin(1);
@@ -1182,12 +1248,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
         window.clearTimeout(customerTimerRef.current);
         customerTimerRef.current = null;
       }
-      const pending = pendingSummaryRef.current;
-      if (!pending) return;
       pendingSummaryRef.current = null;
-      setPlayers(pending.players);
-      setLatestRecord(pending.record);
-      setHistory((prev) => [...prev, pending.record]);
       setPhase('SUMMARY');
     };
 
@@ -1203,7 +1264,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             isActive: res.isActive,
             exclusiveBonus: res.exclusiveBonus,
             attractionBonus: res.attractionBonus,
-            netDelta: res.netDelta,
+            netDelta: res.finalAwardedPoints,
           }),
           bubbleTone:
             !res.isActive
@@ -1215,6 +1276,24 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                   : 'normal',
         } as PlayerState;
       });
+
+      // Commit the resolved round ONCE (single source of truth for balances & history)
+      if (!appliedHistoryRoundsRef.current.has(record.round)) {
+        const committed = commitRoundRecordOnce(
+          playersRef.current,
+          historyRef.current,
+          record,
+          playersWithReactions
+        );
+        if (committed.applied) {
+          appliedHistoryRoundsRef.current.add(record.round);
+          playersRef.current = committed.players;
+          historyRef.current = committed.history;
+          setPlayers(committed.players);
+          setHistory(committed.history);
+        }
+      }
+
       pendingSummaryRef.current = {
         players: playersWithReactions,
         record,
@@ -1222,7 +1301,6 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       customerDoneRef.current = false;
       setFloatingCoins({});
       setLatestRecord(record);
-      setPlayers(playersWithReactions);
       setPhase('CUSTOMERS');
 
       customerTimerRef.current = window.setTimeout(() => {
@@ -1240,13 +1318,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       window.clearTimeout(customerTimerRef.current);
       customerTimerRef.current = null;
     }
-    const pending = pendingSummaryRef.current;
-    if (pending) {
-      pendingSummaryRef.current = null;
-      setPlayers(pending.players);
-      setLatestRecord(pending.record);
-      setHistory((prev) => [...prev, pending.record]);
-    }
+    pendingSummaryRef.current = null;
     setPhase('SUMMARY');
   }, [phase]);
 
@@ -1314,14 +1386,15 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       marketAudio.playEmoji();
       setEmojiOpen(false);
       setChatCooldown(4);
-      prevBubblesRef.current.player = null;
+      const emojiLine = `${opt.emoji} ${opt.label}!`;
+      voiceEngine.speak('player', emojiLine, settings.gender, { interrupt: true, allowRepeat: true });
       setPlayers((prev) =>
         prev.map((p) =>
           p.id === 'player'
             ? {
                 ...p,
                 mood: opt.mood,
-                bubbleText: `${opt.emoji} ${opt.label}!`,
+                bubbleText: emojiLine,
                 bubbleTone:
                   opt.mood === 'angry' || opt.mood === 'cry'
                     ? 'alert'
@@ -1334,7 +1407,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       );
       triggerAIReply(opt.mood);
     },
-    [chatCooldown, triggerAIReply]
+    [chatCooldown, settings.gender, triggerAIReply]
   );
 
   const handlePlayerQuickMessage = useCallback(
@@ -1352,7 +1425,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
             : msg.includes('দারুণ') || msg.includes('মন পড়তে')
               ? 'happy'
               : 'angry';
-      prevBubblesRef.current.player = null;
+      voiceEngine.speak('player', msg, settings.gender, { interrupt: true, allowRepeat: true });
       setPlayers((prev) =>
         prev.map((p) =>
           p.id === 'player'
@@ -1372,7 +1445,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       );
       triggerAIReply(mood, msg);
     },
-    [chatCooldown, triggerAIReply]
+    [chatCooldown, settings.gender, triggerAIReply]
   );
 
   const handleCustomerCoinBurst = useCallback((pid: PlayerId, amount: number) => {
@@ -1463,13 +1536,23 @@ export const GameBoard: React.FC<GameBoardProps> = ({
   // Human Broker (দালাল) post-lock switch handler
   const handleDalalDecision = useCallback(
     (switchTo: ItemId | null) => {
-      if (phase !== 'POST_LOCK') return;
+      if (
+        phase !== 'POST_LOCK' ||
+        dalalDecisionLockedRef.current ||
+        resolvedRoundsRef.current.has(roundRef.current)
+      ) {
+        return;
+      }
+      dalalDecisionLockedRef.current = true;
       marketAudio.playSelect();
       if (switchTo) {
         const affordable = getAffordableItems(
           playersRef.current.find((p) => p.id === 'player')?.coins ?? 0
         );
-        if (!affordable.includes(switchTo)) return;
+        if (!affordable.includes(switchTo)) {
+          dalalDecisionLockedRef.current = false;
+          return;
+        }
         const nextPlayers = playersRef.current.map((p) =>
           p.id === 'player'
             ? { ...p, pick: switchTo, switchedByDalal: true, bubbleText: 'নতুন বাছাই লক!' }
@@ -1549,6 +1632,13 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     delete pendingNextRoundRumoursRef.current[nextRound];
     rumoursRef.current = scheduledRumours;
 
+    roundRef.current = nextRound;
+    powerLogsRef.current = [];
+    stealDeltasRef.current = { ...EMPTY_DELTAS };
+    pendingTransactionsRef.current = [];
+    stolenActorsThisRoundRef.current.clear();
+    dalalDecisionLockedRef.current = false;
+
     setRound(nextRound);
     setEvent(ev.event);
     setWeather(nextWeather);
@@ -1575,21 +1665,21 @@ export const GameBoard: React.FC<GameBoardProps> = ({
     pendingSummaryRef.current = null;
     pickLockedRef.current = false;
 
-    setPlayers((prev) =>
-      prev.map((p) => ({
-        ...p,
-        claim: null,
-        pick: null,
-        switchedByDalal: false,
-        mood: 'idle',
-        bubbleText: null,
-        armedBasicPower: false,
-        armedTargetId: null,
-        attractionActiveThisRound: false,
-        deceiverActiveThisRound: false,
-        keenHearingActiveThisRound: false,
-      }))
-    );
+    const resetRoundPlayers = playersRef.current.map((p) => ({
+      ...p,
+      claim: null,
+      pick: null,
+      switchedByDalal: false,
+      mood: 'idle' as const,
+      bubbleText: null,
+      armedBasicPower: false,
+      armedTargetId: null,
+      attractionActiveThisRound: false,
+      deceiverActiveThisRound: false,
+      keenHearingActiveThisRound: false,
+    }));
+    playersRef.current = resetRoundPlayers;
+    setPlayers(resetRoundPlayers);
 
     marketAudio.playEvent(ev.event);
     setPhase('EVENT');
@@ -1620,33 +1710,33 @@ export const GameBoard: React.FC<GameBoardProps> = ({
       marketAudio.playRecharge();
       const targetId = evaluation.leader.id;
       const restoredPower = evaluation.specialPowerId;
-      setPlayers((prev) =>
-        prev.map((p) =>
-          p.id === targetId
-            ? {
-                ...p,
-                specialPowerCharges: 1,
-                specialPowerUsed: false,
-                specialPowerRefilled: true,
-                specialPowerCooldownUntilRound: null,
-                mood: 'happy',
-                bubbleText: 'বিশেষ ক্ষমতা রিফিল হয়েছে!',
-                bubbleTone: 'happy',
-              }
-            : p
-        )
+      const refilledPlayers = playersRef.current.map((p) =>
+        p.id === targetId
+          ? {
+              ...p,
+              specialPowerCharges: 1,
+              specialPowerUsed: false,
+              specialPowerRefilled: true,
+              specialPowerCooldownUntilRound: null,
+              mood: 'happy' as const,
+              bubbleText: 'বিশেষ ক্ষমতা রিফিল হয়েছে!',
+              bubbleTone: 'happy' as const,
+            }
+          : p
       );
-      setHistory((prev) =>
-        prev.map((rec) =>
-          rec.round === 5
-            ? {
-                ...rec,
-                refillLeaderId: targetId,
-                refillSpecialPowerId: restoredPower,
-              }
-            : rec
-        )
+      playersRef.current = refilledPlayers;
+      setPlayers(refilledPlayers);
+      const updatedHistory = historyRef.current.map((rec) =>
+        rec.round === 5
+          ? {
+              ...rec,
+              refillLeaderId: targetId,
+              refillSpecialPowerId: restoredPower,
+            }
+          : rec
       );
+      historyRef.current = updatedHistory;
+      setHistory(updatedHistory);
       flashNotice(
         `ক্ষমতা রিফিল হয়েছে! ${evaluation.leader.name}-এর ${SPECIAL_POWERS[restoredPower].name} আবার চালু!`,
         3400
@@ -2037,7 +2127,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                                 : 'text-[#166534]'
                           }`}
                         >
-                          {!isPickActive ? 'বিক্রি নেই' : res?.exclusiveBonus ? '২× লাভ!' : 'চালু'}
+                          {!isPickActive ? 'বিক্রি নেই' : res?.exclusiveBonus ? `×${res.soloMultiplier} বোনাস!` : 'চালু'}
                         </div>
                       )}
                     </div>
@@ -2203,7 +2293,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                     {event === 'roadblock'
                       ? 'আজ রাস্তায় কাজ চলছে—বাছাই লক হওয়ার পর জানা যাবে কোন ব্যবসা বন্ধ!'
                       : event === 'pujo'
-                        ? 'উৎসবের আমেজ! আজ মিষ্টি ও ফুল যদি চালু ব্যবসা হয়, স্বাভাবিক লাভ দ্বিগুণ হবে!'
+                        ? 'উৎসবের আমেজ! আজ বাজারে আনন্দের দিন, তবে সব ব্যবসার লাভ স্বাভাবিক (1x) থাকবে!'
                         : event === 'loadshedding'
                           ? 'শহরে বিদ্যুৎ নেই! এই রাউন্ডে কোনো ক্ষমতা কাজ করবে না।'
                           : 'বিনিয়োগ বুঝে আর অন্যদের মন পড়ে সঠিক ব্যবসা বাছুন!'}
@@ -2244,7 +2334,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                       >
                         <ItemIcon itemId={rm.itemId} className="mt-0.5 h-4 w-4 shrink-0" />
                         <span>
-                          <strong>ঘোষকের গুজব:</strong> {rm.text}
+                          <strong>Future Predict গুজব:</strong> {rm.text}
                         </span>
                       </div>
                     ))}
@@ -2343,7 +2433,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                             {playerState.basicPower === 'goyenda'
                               ? 'MARKET INTELLIGENCE'
                               : playerState.basicPower === 'ghoshok'
-                                ? 'ANNOUNCER'
+                                ? 'FUTURE PREDICT'
                                 : 'মৌলিক ক্ষমতা (নিজের পছন্দ)'}
                           </span>
                           <span
@@ -2486,7 +2576,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                     ) : playerState.specialPower === 'deceiver' ? (
                       playerState.deceiverActiveThisRound ? (
                         <div className="rounded-lg bg-[#6d28d9] px-3 py-2 text-center text-xs font-extrabold text-white">
-                          ✓ এই রাউন্ডে ধোঁকাবাজ সক্রিয়! ফলাফল শেষে অন্যদের লাভ আপনার হবে।
+                          ✓ এই রাউন্ডে ধোঁকাবাজ সক্রিয়! অন্যদের লাভের ৭৫% আপনার হবে।
                         </div>
                       ) : (
                         <button
@@ -2566,7 +2656,9 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                               {opp.name}
                             </span>
                             <span className="text-[11px] font-semibold text-[#9a5a0c] tabular-nums">
-                              {allowed ? formatMoney(opp.coins) : 'আগের বার ছিল'}
+                              {allowed
+                                ? `আয়: ${formatMoney(opp.totalEarnedIncome ?? 0)} (২৫%: ${formatMoney(fromPaise(percentOfPaise(toPaise(opp.totalEarnedIncome ?? 0), 25)))})`
+                                : 'আগের বার ছিল'}
                             </span>
                           </button>
                         );
@@ -2577,7 +2669,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 <div className="space-y-2.5 rounded-xl border-2 border-[#c2410c]/40 bg-[#fff7ed] p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-display text-sm font-bold text-[#9a3412] sm:text-base">
-                      ঘোষক (ANNOUNCER): গোপন তথ্য দেখুন ও ১টি ভুয়া ঘোষণা লিখুন
+                      Future Predict: পরের রাউন্ডের পূর্বাভাস ও ১টি ঘোষণা লিখুন
                     </span>
                     <span className="rounded bg-[#fed7aa] px-2 py-0.5 text-[10px] font-extrabold text-[#7c2d12]">
                       পরের রাউন্ড: {toBn(humanAnnouncerIntel?.round ?? Math.min(TOTAL_ROUNDS, round + 1))}
@@ -2747,7 +2839,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                     >
                       <ItemIcon itemId={rm.itemId} className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       <span>
-                        <strong>ঘোষকের ঘোষণা:</strong> {rm.text}
+                        <strong>Future Predict ঘোষণা:</strong> {rm.text}
                       </span>
                     </div>
                   ))}
@@ -2890,7 +2982,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 ))}
               </div>
               <p className="text-[12.5px] text-[#5c4334] sm:text-sm">
-                বাকি ৩টি ব্যবসায় বিক্রি নেই · একা চালু ব্যবসায় ২× লাভ!
+                বাকি ৩টি ব্যবসায় বিক্রি নেই · একা চালু ব্যবসায় ১.৫× / ১.৩× / ১× (Solo Market Bonus)!
               </p>
             </div>
           )}
@@ -2924,37 +3016,107 @@ export const GameBoard: React.FC<GameBoardProps> = ({
 
           {/* 8. END-OF-ROUND MARKET REPORT SUMMARY */}
           {phase === 'SUMMARY' && latestRecord && (
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <h2 className="font-display text-base font-bold text-[#2b1f1a] sm:text-lg">
-                    রাউন্ড {toBn(latestRecord.round)}-এর বাজার রিপোর্ট
+            <div className="space-y-1.5 sm:space-y-2">
+              <div className="flex items-center justify-between gap-2 sm:flex-wrap">
+                <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-1.5">
+                  <h2 className="font-display text-sm font-bold leading-tight text-[#2b1f1a] sm:text-lg whitespace-nowrap">
+                    রাউন্ড {toBn(latestRecord.round)} রিপোর্ট
                   </h2>
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#dcfce7] px-2 py-0.5 text-[11px] font-bold text-[#14532d]">
-                    ★ চালু: {latestRecord.activeItems.map((i) => ITEMS[i].name).join(' ও ')}
+                  <span className="inline-flex items-center gap-1 rounded-md bg-[#dcfce7] px-1.5 py-0.5 text-[10px] font-bold text-[#14532d] sm:rounded-lg sm:px-2 sm:text-[11px]">
+                    ★ {latestRecord.activeItems.map((i) => ITEMS[i].name).join(', ')}
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-[#fee2e2] px-2 py-0.5 text-[11px] font-bold text-[#7f1d1d]">
+                  <span className="hidden items-center gap-1 rounded-lg bg-[#fee2e2] px-2 py-0.5 text-[11px] font-bold text-[#7f1d1d] sm:inline-flex">
                     ✕ নিষ্ক্রিয়: {latestRecord.inactiveItems.map((i) => ITEMS[i].name).join(', ')}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={handleNextRound}
-                  className="game-btn flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#0f766e] px-4 py-1.5 font-display text-sm font-bold text-[#fff8ee] sm:min-h-[44px] sm:px-6 sm:text-base whitespace-nowrap"
+                  className="game-btn flex min-h-[34px] shrink-0 items-center gap-1 rounded-lg bg-[#0f766e] px-3 py-1 font-display text-xs font-bold text-[#fff8ee] sm:min-h-[44px] sm:gap-1.5 sm:rounded-xl sm:px-6 sm:py-1.5 sm:text-base whitespace-nowrap"
                 >
                   <span>
                     {round >= TOTAL_ROUNDS
                       ? 'চূড়ান্ত ফলাফল'
                       : round === 5 && !round5RefillDoneRef.current
-                        ? 'লিডার বোনাস দেখুন'
+                        ? 'লিডার বোনাস'
                         : 'পরের রাউন্ড'}
                   </span>
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 </button>
               </div>
 
-              {/* Announcement Truth Verification Log */}
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              {/* Mobile Compact Summary (All 5 players visible in bottom half of screen) */}
+              <div className="space-y-1 sm:hidden" role="table" aria-label="রাউন্ড সংক্ষিপ্ত হিসাব">
+                <div
+                  className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 px-2 text-[9.5px] font-bold text-[#6b4f3f]"
+                  role="row"
+                >
+                  <span role="columnheader">খেলোয়াড়</span>
+                  <span className="text-right" role="columnheader">লাভ/ক্ষতি</span>
+                  <span className="w-9 text-center" role="columnheader">গুণ.</span>
+                  <span className="text-right" role="columnheader">চূড়ান্ত</span>
+                </div>
+                {latestRecord.results.map((r) => {
+                  const hasMult = r.exclusiveBonus && r.soloMultiplier > 1;
+                  return (
+                    <div
+                      key={r.playerId}
+                      role="row"
+                      className={`grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] leading-tight tabular-nums ${
+                        r.playerId === 'player'
+                          ? 'border-[#0f766e] bg-[#e6f7f4]'
+                          : !r.isActive
+                            ? 'border-[#991b1b]/30 bg-[#fee2e2]/65'
+                            : 'border-[#2b1f1a]/15 bg-[#fffdf7]'
+                      }`}
+                    >
+                      <span className="truncate font-bold text-[#2b1f1a]" role="cell">
+                        {r.name}
+                      </span>
+                      <span
+                        className={`text-right font-semibold ${
+                          r.businessProfit > 0
+                            ? 'text-[#0f766e]'
+                            : r.businessProfit < 0
+                              ? 'text-[#b91c1c]'
+                              : 'text-[#5c4334]'
+                        }`}
+                        role="cell"
+                      >
+                        {r.businessProfit > 0
+                          ? `+${formatMoney(r.businessProfit)}`
+                          : formatMoney(r.businessProfit)}
+                      </span>
+                      <span className="w-9 text-center" role="cell">
+                        {hasMult ? (
+                          <span className="inline-block rounded bg-[#fef3c7] px-1 py-0.5 text-[9.5px] font-extrabold text-[#92400e]">
+                            {toBn(r.soloMultiplier)}×
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-[#8b7362]">—</span>
+                        )}
+                      </span>
+                      <span
+                        className={`text-right font-extrabold ${
+                          r.finalAwardedPoints > 0
+                            ? 'text-[#0f766e]'
+                            : r.finalAwardedPoints < 0
+                              ? 'text-[#b91c1c]'
+                              : 'text-[#5c4334]'
+                        }`}
+                        role="cell"
+                      >
+                        {r.finalAwardedPoints > 0
+                          ? `+${formatMoney(r.finalAwardedPoints)}`
+                          : formatMoney(r.finalAwardedPoints)}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Announcement Truth Verification Log (Desktop) */}
+              <div className="hidden grid-cols-1 gap-1.5 sm:grid sm:grid-cols-2">
                 {latestRecord.announcements.map((ann) => (
                   <div
                     key={ann.id}
@@ -2979,7 +3141,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
               </div>
 
               {latestRecord.activatedBonusItems.length > 0 && (
-                <div className="rounded-lg border border-[#ca8a04] bg-[#fef9c3] px-2.5 py-1 text-[11px] font-bold text-[#713f12]">
+                <div className="hidden rounded-lg border border-[#ca8a04] bg-[#fef9c3] px-2.5 py-1 text-[11px] font-bold text-[#713f12] sm:block">
                   সক্রিয় ঘোষণা বোনাস:{' '}
                   {latestRecord.activatedBonusItems
                     .map(
@@ -2990,24 +3152,29 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 </div>
               )}
 
-              {latestRecord.results.some((res) => res.deceiverActive) && (
-                <div className="rounded-lg border border-[#6d28d9]/45 bg-[#f3e8ff] px-2.5 py-1.5 text-[11px] font-bold text-[#4c1d95]">
-                  ধোঁকাবাজ ট্রান্সফার:{' '}
-                  {latestRecord.results
-                    .filter((res) => res.deceiverActive)
-                    .map((dec) => `${dec.name} অন্যদের কাছ থেকে +${formatMoney(dec.deceiverGain)} লাভ নিয়েছেন`)
-                    .join(' · ')}
-                  {latestRecord.results.some((res) => res.deceiverLost > 0) &&
-                    ` (${latestRecord.results
-                      .filter((res) => res.deceiverLost > 0)
-                      .map((v) => `${v.name} -${formatMoney(v.deceiverLost)}`)
-                      .join(', ')})`}
-                </div>
-              )}
+              {latestRecord.results.some((res) => res.deceiverActive) && (() => {
+                const deceivers = latestRecord.results.filter((res) => res.deceiverActive);
+                const poolTotal = fromPaise(deceivers.reduce((s, d) => s + toPaise(d.deceiverGain), 0));
+                return (
+                  <div className="hidden rounded-lg border border-[#6d28d9]/45 bg-[#f3e8ff] px-2.5 py-1.5 text-[11px] font-bold text-[#4c1d95] sm:block">
+                    ধোঁকাবাজ ট্রান্সফার
+                    {deceivers.length > 1 ? ` (কমন পুল ${formatMoney(poolTotal)} ÷ ${toBn(deceivers.length)} জন)` : ''}
+                    :{' '}
+                    {deceivers
+                      .map((dec) => `${dec.name} +${formatMoney(dec.deceiverGain)}`)
+                      .join(' · ')}
+                    {latestRecord.results.some((res) => res.deceiverLost > 0) &&
+                      ` (${latestRecord.results
+                        .filter((res) => res.deceiverLost > 0)
+                        .map((v) => `${v.name} -${formatMoney(v.deceiverLost)}`)
+                        .join(', ')})`}
+                  </div>
+                );
+              })()}
 
               {latestRecord.results.some((res) => res.brokerActive) && (
-                <div className="rounded-lg border border-[#7c3aed]/45 bg-[#f5f3ff] px-2.5 py-1.5 text-[11px] font-bold text-[#4c1d95]">
-                  দালাল ২৫% শেয়ার:{' '}
+                <div className="hidden rounded-lg border border-[#7c3aed]/45 bg-[#f5f3ff] px-2.5 py-1.5 text-[11px] font-bold text-[#4c1d95] sm:block">
+                  দালাল ৫০%/২৫% শেয়ার:{' '}
                   {latestRecord.results
                     .filter((res) => res.brokerActive)
                     .map(
@@ -3026,109 +3193,99 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5 sm:gap-2">
-                {latestRecord.results.map((r) => (
-                  <div
-                    key={r.playerId}
-                    className={`rounded-xl border-2 px-2 py-1.5 text-[12px] ${
-                      r.playerId === 'player'
-                        ? 'border-[#0f766e] bg-[#e6f7f4]'
-                        : !r.isActive
-                          ? 'border-[#991b1b]/30 bg-[#fee2e2]/65'
-                          : 'border-[#2b1f1a]/18 bg-[#fffdf7]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between font-bold text-[#2b1f1a]">
-                      <span className="truncate">{r.name}</span>
-                      <span
-                        className={`tabular-nums ${
-                          r.netDelta > 0
-                            ? 'text-[#0f766e]'
-                            : r.netDelta < 0
-                              ? 'text-[#b91c1c]'
-                              : 'text-[#5c4334]'
-                        }`}
-                      >
-                        {r.netDelta > 0 ? `+${formatMoney(r.netDelta)}` : formatMoney(r.netDelta)}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 flex items-center justify-between gap-1 text-[11px] text-[#4a3529]">
-                      <span className="inline-flex items-center gap-1 truncate">
-                        <ItemIcon itemId={r.pick} className="h-3.5 w-3.5 shrink-0" />
-                        <span>{formatSellerLabel(r.sellersCount, r.isActive)}</span>
-                      </span>
-                      <span className="text-[10px] text-[#6b4f3f] tabular-nums">
-                        খরচ {formatMoney(r.investmentCost)}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 flex flex-wrap gap-1 text-[10px] font-bold">
-                      {r.exclusiveBonus && (
-                        <span className="rounded bg-[#facc15] px-1 text-[#422006]">
-                          একা: ২× (+{formatMoney(r.exclusiveBonusAmount)})
-                        </span>
-                      )}
-                      {r.announcementBonusKind === 'double_profit' && r.announcementBonusAmount > 0 && (
-                        <span className="rounded bg-[#fde047] px-1 text-[#422006]">
-                          ঘোষণা ২× (+{formatMoney(r.announcementBonusAmount)})
-                        </span>
-                      )}
-                      {r.announcementBonusKind === 'opportunity' && r.announcementBonusAmount > 0 && (
-                        <span className="rounded bg-[#fed7aa] px-1 text-[#7c2d12]">
-                          সুযোগ (+{formatMoney(r.announcementBonusAmount)})
-                        </span>
-                      )}
-                      {r.attractionTriggered && r.attractionBonus > 0 && (
-                        <span className="rounded bg-[#ccfbf1] px-1 text-[#0f766e]">
-                          +{formatMoney(r.attractionBonus)} আকর্ষণ
-                        </span>
-                      )}
-                      {r.attractionFailed && (
-                        <span className="rounded bg-[#fee2e2] px-1 text-[#991b1b]">
-                          আকর্ষণ নিষ্ক্রিয়
-                        </span>
-                      )}
-                      {r.redirectedLoss > 0 && (
-                        <span className="rounded bg-[#ffedd5] px-1 text-[#9a3412]">
-                          -{formatMoney(r.redirectedLoss)} আকর্ষিত
-                        </span>
-                      )}
-                      {r.deceiverGain > 0 && (
-                        <span className="rounded bg-[#e9d5ff] px-1 text-[#5b21b6]">
-                          ধোঁকাবাজ +{formatMoney(r.deceiverGain)}
-                        </span>
-                      )}
-                      {r.deceiverLost > 0 && (
-                        <span className="rounded bg-[#fee2e2] px-1 text-[#991b1b]">
-                          ধোঁকাবাজ -{formatMoney(r.deceiverLost)}
-                        </span>
-                      )}
-                      {r.brokerShareDelta !== 0 && (
+              {/* Desktop Detailed Calculation Cards */}
+              <div className="hidden grid-cols-5 gap-2 sm:grid">
+                {latestRecord.results.map((r) => {
+                  const breakdownLines = getPlayerCalculationLines(r);
+                  return (
+                    <div
+                      key={r.playerId}
+                      className={`rounded-xl border-2 px-2 py-1.5 text-[12px] ${
+                        r.playerId === 'player'
+                          ? 'border-[#0f766e] bg-[#e6f7f4]'
+                          : !r.isActive
+                            ? 'border-[#991b1b]/30 bg-[#fee2e2]/65'
+                            : 'border-[#2b1f1a]/18 bg-[#fffdf7]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between font-bold text-[#2b1f1a]">
+                        <span className="truncate">{r.name}</span>
                         <span
-                          className={`rounded px-1 ${
-                            r.brokerShareDelta > 0
-                              ? 'bg-[#ede9fe] text-[#5b21b6]'
-                              : 'bg-[#fee2e2] text-[#991b1b]'
+                          className={`tabular-nums ${
+                            r.finalAwardedPoints > 0
+                              ? 'text-[#0f766e]'
+                              : r.finalAwardedPoints < 0
+                                ? 'text-[#b91c1c]'
+                                : 'text-[#5c4334]'
                           }`}
                         >
-                          দালাল {r.brokerShareDelta > 0 ? `+${formatMoney(r.brokerShareDelta)}` : formatMoney(r.brokerShareDelta)}
+                          {r.finalAwardedPoints > 0
+                            ? `+${formatMoney(r.finalAwardedPoints)}`
+                            : formatMoney(r.finalAwardedPoints)}
                         </span>
+                      </div>
+                      <div className="mt-0.5 flex items-center justify-between gap-1 text-[10.5px] text-[#4a3529]">
+                        <span className="inline-flex items-center gap-1 truncate">
+                          <ItemIcon itemId={r.pick} className="h-3.5 w-3.5 shrink-0" />
+                          <span>{formatSellerLabel(r.sellersCount, r.isActive)}</span>
+                        </span>
+                        <span className="text-[10px] font-bold text-[#2b1f1a] tabular-nums">
+                          {formatMoney(r.coinsAfter)}
+                        </span>
+                      </div>
+
+                      <div className="mt-1 space-y-0.5 border-t border-[#2b1f1a]/12 pt-1 text-[10px] tabular-nums">
+                        {breakdownLines.map((line) => (
+                          <div
+                            key={line.key}
+                            className={`flex items-center justify-between gap-1 ${
+                              line.tone === 'total'
+                                ? 'mt-0.5 border-t border-[#2b1f1a]/12 pt-0.5 font-extrabold text-[#2b1f1a]'
+                                : line.tone === 'multiplier'
+                                  ? 'font-bold text-[#92400e]'
+                                  : line.tone === 'positive'
+                                    ? 'font-semibold text-[#0f766e]'
+                                    : line.tone === 'negative'
+                                      ? 'font-semibold text-[#b91c1c]'
+                                      : 'font-semibold text-[#4a3529]'
+                            }`}
+                          >
+                            <span className="truncate">{line.label}</span>
+                            <span
+                              className={`shrink-0 ${
+                                line.tone === 'total'
+                                  ? r.finalAwardedPoints > 0
+                                    ? 'text-[#0f766e]'
+                                    : r.finalAwardedPoints < 0
+                                      ? 'text-[#b91c1c]'
+                                      : 'text-[#5c4334]'
+                                  : ''
+                              }`}
+                            >
+                              {line.value}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {(r.attractionFailed || r.bluffed || r.recharged) && (
+                        <div className="mt-1 flex flex-wrap gap-1 text-[9.5px] font-bold">
+                          {r.attractionFailed && (
+                            <span className="rounded bg-[#fee2e2] px-1 text-[#991b1b]">
+                              আকর্ষণ নিষ্ক্রিয়
+                            </span>
+                          )}
+                          {r.bluffed && <span className="text-[#b91c1c]">ব্লাফ</span>}
+                          {r.recharged && (
+                            <span className="rounded bg-[#fef3c7] px-1 text-[#92400e]">
+                              মৌলিক রিফিল!
+                            </span>
+                          )}
+                        </div>
                       )}
-                      <span
-                        className={`rounded px-1 ${
-                          r.honestyBonus === 10
-                            ? 'bg-[#d1fae5] text-[#065f46]'
-                            : r.honestyBonus === 5
-                              ? 'bg-[#e0f2fe] text-[#075985]'
-                              : 'bg-[#e7e5e4] text-[#57534e]'
-                        }`}
-                      >
-                        সততা {r.honestyBonus > 0 ? `+${formatMoney(r.honestyBonus)}` : formatMoney(0)}
-                      </span>
-                      {r.bluffed && <span className="text-[#b91c1c]">ব্লাফ</span>}
-                      {r.recharged && <span className="rounded bg-[#fef3c7] px-1 text-[#92400e]">মৌলিক রিফিল!</span>}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -3212,7 +3369,7 @@ export const GameBoard: React.FC<GameBoardProps> = ({
                   >
                     <ItemIcon itemId={rm.itemId} className="mt-0.5 h-4 w-4 shrink-0" />
                     <span>
-                      <strong>ঘোষকের গুজব:</strong> {rm.text}
+                      <strong>Future Predict গুজব:</strong> {rm.text}
                     </span>
                   </div>
                 ))}

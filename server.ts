@@ -108,7 +108,19 @@ const audioAi = hasGeminiKey
     })
   : null;
 
-type VoiceKey = 'player_male' | 'player_female' | 'ratanda' | 'mitali' | 'bablu' | 'gopal';
+type VoiceKey =
+  | 'player_male'
+  | 'player_female'
+  | 'ratanda'
+  | 'mitali'
+  | 'bablu'
+  | 'gopal'
+  | 'npc_man'
+  | 'npc_elder_man'
+  | 'npc_woman'
+  | 'npc_elder_woman'
+  | 'npc_young_woman'
+  | 'npc_child';
 
 interface VoiceProfile {
   voice: string;
@@ -119,44 +131,67 @@ const VOICE_PROFILES: Record<VoiceKey, VoiceProfile> = {
   player_male: {
     voice: 'Fenrir',
     style:
-      'Natural young Bengali male shopkeeper, warm, clear, friendly and conversational pacing in Bengali (bn-BD).',
+      'Natural young Bengali adult male shopkeeper, warm, clear, friendly, conversational pace in Bengali (bn-BD).',
   },
   player_female: {
     voice: 'Zephyr',
     style:
-      'Natural young Bengali female shopkeeper, warm, bright, clear and conversational pacing in Bengali (bn-BD).',
+      'Natural young Bengali woman shopkeeper, warm, bright, articulate, friendly conversational pace in Bengali (bn-BD).',
   },
   ratanda: {
     voice: 'Charon',
     style:
-      'Older, wise Bengali uncle shopkeeper with a slightly deeper, calm, measured and slower speaking pace in Bengali (bn-BD).',
+      'Elderly, wise Bengali uncle shopkeeper (around 65 years old) with a deeper, calm, slightly gravelly, measured slower pace in Bengali (bn-BD).',
   },
   mitali: {
     voice: 'Kore',
     style:
-      'Lively, expressive, confident Bengali female shopkeeper with playful, energetic delivery in Bengali (bn-BD).',
+      'Lively, expressive, confident Bengali young woman shopkeeper with bright, playful, energetic delivery in Bengali (bn-BD).',
   },
   bablu: {
     voice: 'Puck',
     style:
-      'Cheerful, playful young Bengali boy child voice, bright, energetic, slightly higher pitched and innocent in Bengali (bn-BD).',
+      'Cheerful, playful young Bengali boy child (around 9 years old), bright, higher-pitched, energetic and innocent in Bengali (bn-BD).',
   },
   gopal: {
     voice: 'Orus',
     style:
-      'Cheerful, bold, energetic Bengali male market trader with warm hearty confidence in Bengali (bn-BD).',
+      'Bold, hearty middle-aged Bengali male market trader with resonant, confident voice in Bengali (bn-BD).',
+  },
+  npc_man: {
+    voice: 'Sadachbia',
+    style:
+      'Everyday Bengali male street commuter or rickshaw driver reacting naturally to a minor road bump, brief brisk delivery in Bengali (bn-BD).',
+  },
+  npc_elder_man: {
+    voice: 'Algenib',
+    style:
+      'Older Bengali man (60s) speaking calmly but startled after a gentle street bump, deeper slower raspy tone in Bengali (bn-BD).',
+  },
+  npc_woman: {
+    voice: 'Aoede',
+    style:
+      'Natural adult Bengali woman passerby reacting briefly with mild surprise in Bengali (bn-BD).',
+  },
+  npc_elder_woman: {
+    voice: 'Sulafat',
+    style:
+      'Elderly Bengali grandmotherly woman speaking gently with slower warm cadence in Bengali (bn-BD).',
+  },
+  npc_young_woman: {
+    voice: 'Leda',
+    style:
+      'Youthful Bengali young woman reacting lightly and expressively in Bengali (bn-BD).',
+  },
+  npc_child: {
+    voice: 'Puck',
+    style:
+      'Small Bengali child reacting playfully and quickly with high-pitched innocent energy in Bengali (bn-BD).',
   },
 };
 
 function isValidVoiceKey(value: unknown): value is VoiceKey {
-  return (
-    value === 'player_male' ||
-    value === 'player_female' ||
-    value === 'ratanda' ||
-    value === 'mitali' ||
-    value === 'bablu' ||
-    value === 'gopal'
-  );
+  return typeof value === 'string' && value in VOICE_PROFILES;
 }
 
 function getCacheKey(voiceKey: VoiceKey, text: string): string {

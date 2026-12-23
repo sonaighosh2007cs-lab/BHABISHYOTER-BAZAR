@@ -3,6 +3,7 @@ import { BookOpen, CheckCircle2, X, XCircle } from 'lucide-react';
 import { EVENTS, formatMoney, ITEMS, RoundRecord, SPECIAL_POWERS, toBn } from '../types/game';
 import { EventIcon, ItemIcon } from './ItemIcon';
 import { marketAudio } from '../utils/audio';
+import { getPlayerCalculationLines } from '../utils/gameLogic';
 
 interface NotebookDrawerProps {
   open: boolean;
@@ -160,36 +161,8 @@ export const NotebookDrawer: React.FC<NotebookDrawerProps> = ({
                                   </span>
                                 )}
                               </div>
-                              {(r.exclusiveBonus ||
-                                r.announcementBonusAmount > 0 ||
-                                r.attractionBonus > 0 ||
-                                r.redirectedLoss > 0 ||
-                                r.switchedByDalal ||
-                                r.recharged) && (
+                              {(r.switchedByDalal || r.recharged) && (
                                 <div className="mt-0.5 flex flex-wrap gap-1 text-[9.5px] font-bold">
-                                  {r.exclusiveBonus && (
-                                    <span className="text-[#a16207]">
-                                      একা ২× (+{formatMoney(r.exclusiveBonusAmount)})
-                                    </span>
-                                  )}
-                                  {r.announcementBonusAmount > 0 && (
-                                    <span className="text-[#7c2d12]">
-                                      {r.announcementBonusKind === 'double_profit'
-                                        ? 'ঘোষণা ২×'
-                                        : 'সুযোগ'}{' '}
-                                      (+{formatMoney(r.announcementBonusAmount)})
-                                    </span>
-                                  )}
-                                  {r.attractionBonus > 0 && (
-                                    <span className="text-[#0f766e]">
-                                      +{formatMoney(r.attractionBonus)} আকর্ষণ
-                                    </span>
-                                  )}
-                                  {r.redirectedLoss > 0 && (
-                                    <span className="text-[#c2410c]">
-                                      -{formatMoney(r.redirectedLoss)} আকর্ষিত
-                                    </span>
-                                  )}
                                   {r.switchedByDalal && (
                                     <span className="text-[#6d28d9]">দালাল</span>
                                   )}
@@ -198,6 +171,30 @@ export const NotebookDrawer: React.FC<NotebookDrawerProps> = ({
                                   )}
                                 </div>
                               )}
+                              <div className="mt-0.5 space-y-0.5 text-[9.5px] font-normal text-[#4a3529] tabular-nums">
+                                {getPlayerCalculationLines(r)
+                                  .filter((line) => line.key !== 'final_received' && line.key !== 'investment')
+                                  .map((line) => (
+                                    <div
+                                      key={line.key}
+                                      className={`flex items-center justify-between gap-2 ${
+                                        line.tone === 'multiplier'
+                                          ? 'font-bold text-[#92400e]'
+                                          : line.tone === 'positive'
+                                            ? 'font-semibold text-[#0f766e]'
+                                            : line.tone === 'negative'
+                                              ? 'font-semibold text-[#b91c1c]'
+                                              : 'text-[#4a3529]'
+                                      }`}
+                                    >
+                                      <span>{line.label}</span>
+                                      <span>{line.value}</span>
+                                    </div>
+                                  ))}
+                                <div className="text-[#6b4f3f]">
+                                  ব্যালেন্স {formatMoney(r.coinsAfter)}
+                                </div>
+                              </div>
                             </td>
                             <td className="py-1.5">
                               <span className="inline-flex items-center gap-1 font-semibold text-[#2b1f1a]">
@@ -212,14 +209,16 @@ export const NotebookDrawer: React.FC<NotebookDrawerProps> = ({
                             </td>
                             <td
                               className={`py-1.5 text-right font-bold tabular-nums ${
-                                r.netDelta > 0
+                                r.finalAwardedPoints > 0
                                   ? 'text-[#0f766e]'
-                                  : r.netDelta < 0
+                                  : r.finalAwardedPoints < 0
                                     ? 'text-[#b91c1c]'
                                     : 'text-[#5c4334]'
                               }`}
                             >
-                              {r.netDelta > 0 ? `+${formatMoney(r.netDelta)}` : formatMoney(r.netDelta)}
+                              {r.finalAwardedPoints > 0
+                                ? `+${formatMoney(r.finalAwardedPoints)}`
+                                : formatMoney(r.finalAwardedPoints)}
                             </td>
                           </tr>
                         ))}
@@ -239,6 +238,28 @@ export const NotebookDrawer: React.FC<NotebookDrawerProps> = ({
                         <div key={i}>• {log.description}</div>
                       ))}
                     </div>
+                  )}
+
+                  {rec.transactions && rec.transactions.length > 0 && (
+                    <details className="mt-2 rounded-lg border border-[#2b1f1a]/15 bg-[#f7ebd4]/55 p-2 text-[10.5px] text-[#4a3529]">
+                      <summary className="cursor-pointer font-bold text-[#2b1f1a]">
+                        লেনদেনের বিস্তারিত ({toBn(rec.transactions.length)}টি)
+                      </summary>
+                      <div className="mt-1.5 space-y-1">
+                        {rec.transactions.map((tx) => (
+                          <div key={tx.id} className="border-t border-[#2b1f1a]/10 pt-1 tabular-nums">
+                            <div>• {tx.description}</div>
+                            <div className="text-[9.5px] text-[#6b4f3f]">
+                              মূল: {formatMoney(tx.originalAmount)}
+                              {tx.percentageApplied !== null ? ` · ${toBn(tx.percentageApplied)}%` : ''}
+                              {' · '}ট্রান্সফার: {formatMoney(tx.amountTransferred)}
+                              {' · '}বাকি: {formatMoney(tx.remainingAmount)}
+                              {tx.finalBalance !== null ? ` · ব্যালেন্স: ${formatMoney(tx.finalBalance)}` : ''}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
                   )}
                 </div>
               );

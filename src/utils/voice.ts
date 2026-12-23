@@ -1,21 +1,43 @@
 import { PlayerGender, PlayerId } from '../types/game';
 import { marketAudio } from './audio';
 
-export type VoiceKey = 'player_male' | 'player_female' | 'ratanda' | 'mitali' | 'bablu' | 'gopal';
+export type NpcVoiceKey =
+  | 'npc_man'
+  | 'npc_elder_man'
+  | 'npc_woman'
+  | 'npc_elder_woman'
+  | 'npc_young_woman'
+  | 'npc_child';
+
+export type VoiceKey =
+  | 'player_male'
+  | 'player_female'
+  | 'ratanda'
+  | 'mitali'
+  | 'bablu'
+  | 'gopal'
+  | NpcVoiceKey;
 
 interface FallbackParams {
   pitch: number;
   rate: number;
   gender: 'male' | 'female' | 'child';
+  age: 'child' | 'young' | 'adult' | 'elder';
 }
 
 const FALLBACK_PROFILES: Record<VoiceKey, FallbackParams> = {
-  player_male: { pitch: 0.96, rate: 1.0, gender: 'male' },
-  player_female: { pitch: 1.18, rate: 1.02, gender: 'female' },
-  ratanda: { pitch: 0.76, rate: 0.78, gender: 'male' }, // older and slower
-  mitali: { pitch: 1.24, rate: 1.12, gender: 'female' }, // lively
-  bablu: { pitch: 1.54, rate: 1.16, gender: 'child' }, // child's voice
-  gopal: { pitch: 0.88, rate: 1.05, gender: 'male' }, // energetic trader
+  player_male: { pitch: 0.96, rate: 1.0, gender: 'male', age: 'young' },
+  player_female: { pitch: 1.16, rate: 1.02, gender: 'female', age: 'young' },
+  ratanda: { pitch: 0.68, rate: 0.78, gender: 'male', age: 'elder' }, // older wise slower
+  mitali: { pitch: 1.24, rate: 1.1, gender: 'female', age: 'young' }, // lively young woman
+  bablu: { pitch: 1.56, rate: 1.18, gender: 'child', age: 'child' }, // boy child
+  gopal: { pitch: 0.84, rate: 1.04, gender: 'male', age: 'adult' }, // hearty trader
+  npc_man: { pitch: 0.92, rate: 1.04, gender: 'male', age: 'adult' },
+  npc_elder_man: { pitch: 0.66, rate: 0.8, gender: 'male', age: 'elder' },
+  npc_woman: { pitch: 1.12, rate: 0.98, gender: 'female', age: 'adult' },
+  npc_elder_woman: { pitch: 0.98, rate: 0.82, gender: 'female', age: 'elder' },
+  npc_young_woman: { pitch: 1.28, rate: 1.08, gender: 'female', age: 'young' },
+  npc_child: { pitch: 1.6, rate: 1.18, gender: 'child', age: 'child' },
 };
 
 const MALE_VOICE_HINTS = /male|bashkar|pradeep|ravi|arjun|hemant|madhur|man|boy/i;
@@ -41,6 +63,7 @@ export function cleanSpokenText(raw: string): string {
 interface QueuedSpeech {
   voiceKey: VoiceKey;
   text: string;
+  volumeScale: number;
 }
 
 class CharacterVoiceEngine {
@@ -49,12 +72,14 @@ class CharacterVoiceEngine {
   private queue: QueuedSpeech[] = [];
   private speaking = false;
   private runToken = 0;
+  private lastSpokenKey = '';
+  private lastSpokenAt = 0;
 
   // Client-side cache of fetched WAV buffers keyed by `${voiceKey}::${text}`
   private wavCache = new Map<string, ArrayBuffer>();
   private inFlight = new Map<string, Promise<ArrayBuffer | null>>();
 
-  // If server reports Gemini TTS unavailable (503), temporarily skip network calls
+  // If server reports Gemini TTS unavailable (503/429), temporarily skip network calls
   private serverUnavailableUntil = 0;
   private activeAbort: AbortController | null = null;
   private voicesLoaded = false;
@@ -109,30 +134,58 @@ class CharacterVoiceEngine {
     playerId: PlayerId,
     rawText: string,
     gender: PlayerGender,
-    opts?: { interrupt?: boolean }
+    opts?: { interrupt?: boolean; allowRepeat?: boolean }
   ): void {
     if (this.muted || this.volume <= 0.01) return;
     const text = cleanSpokenText(rawText);
     if (!text) return;
 
     const voiceKey = getVoiceKey(playerId, gender);
+    const dedupKey = `${voiceKey}::${text}`;
+    const now = Date.now();
+    if (!opts?.allowRepeat && dedupKey === this.lastSpokenKey && now - this.lastSpokenAt < 10_000) {
+      return;
+    }
+    this.lastSpokenKey = dedupKey;
+    this.lastSpokenAt = now;
 
     if (opts?.interrupt) {
       this.stopAll();
-      this.queue.push({ voiceKey, text });
+      this.queue.push({ voiceKey, text, volumeScale: 1 });
     } else {
-      // Avoid queuing duplicate identical trailing lines
       const last = this.queue[this.queue.length - 1];
       if (last && last.voiceKey === voiceKey && last.text === text) {
         return;
       }
-      // Cap queue length so speech never lags far behind fast gameplay
-      if (this.queue.length >= 3) {
+      if (this.queue.length >= 2) {
         this.queue.shift();
       }
-      this.queue.push({ voiceKey, text });
+      this.queue.push({ voiceKey, text, volumeScale: 1 });
     }
 
+    if (!this.speaking) {
+      void this.drainQueue();
+    }
+  }
+
+  /**
+   * Event-only background NPC voice (e.g. minor road accident reaction).
+   * Plays softly without interrupting active main dialogue.
+   */
+  public speakNpc(voiceKey: NpcVoiceKey, rawText: string): void {
+    if (this.muted || this.volume <= 0.01) return;
+    const text = cleanSpokenText(rawText);
+    if (!text) return;
+    // Never pile onto or interrupt main character dialogue
+    if (this.speaking && this.queue.some((q) => q.volumeScale >= 0.99)) return;
+    const dedupKey = `${voiceKey}::${text}`;
+    const now = Date.now();
+    if (dedupKey === this.lastSpokenKey && now - this.lastSpokenAt < 6_000) return;
+    this.lastSpokenKey = dedupKey;
+    this.lastSpokenAt = now;
+
+    if (this.queue.length >= 2) return;
+    this.queue.push({ voiceKey, text, volumeScale: 0.62 });
     if (!this.speaking) {
       void this.drainQueue();
     }
@@ -152,12 +205,12 @@ class CharacterVoiceEngine {
         if (myToken !== this.runToken || this.muted) break;
 
         if (!playedGemini) {
-          await this.playFallbackSpeech(next.voiceKey, next.text, myToken);
+          await this.playFallbackSpeech(next.voiceKey, next.text, myToken, next.volumeScale);
         }
 
         // Tiny natural pause between back-to-back lines
         if (this.queue.length > 0 && myToken === this.runToken && !this.muted) {
-          await new Promise((r) => window.setTimeout(r, 120));
+          await new Promise((r) => window.setTimeout(r, 140));
         }
       }
     } finally {
@@ -286,7 +339,8 @@ class CharacterVoiceEngine {
   private playFallbackSpeech(
     voiceKey: VoiceKey,
     text: string,
-    token: number
+    token: number,
+    volumeScale = 1
   ): Promise<void> {
     return new Promise<void>((resolve) => {
       if (
@@ -324,7 +378,7 @@ class CharacterVoiceEngine {
         }
         utter.pitch = profile.pitch;
         utter.rate = profile.rate;
-        utter.volume = Math.max(0.15, Math.min(1, this.volume));
+        utter.volume = Math.max(0.12, Math.min(1, this.volume * volumeScale));
         utter.onend = done;
         utter.onerror = done;
 

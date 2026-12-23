@@ -503,10 +503,11 @@ class MarketAudioEngine {
 
   public playGentleBump(): void {
     if (!this.ctx || !this.sfxGain || this.sfxMuted || this.ctx.state !== 'running') return;
-    // Soft comical cartoon bump + tiny double honk
-    this.playTone(170, 0.14, 'triangle', 0.22, 0, 92);
-    this.playTone(520, 0.09, 'sine', 0.1, 0.12, 480);
-    this.playTone(590, 0.11, 'sine', 0.09, 0.24, 540);
+    // Soft brake chirp + comical cartoon bump + tiny double honk
+    this.playTone(920, 0.09, 'sawtooth', 0.045, 0, 520);
+    this.playTone(165, 0.16, 'triangle', 0.25, 0.05, 84);
+    this.playTone(520, 0.09, 'sine', 0.11, 0.16, 470);
+    this.playTone(600, 0.12, 'sine', 0.1, 0.28, 535);
   }
 }
 

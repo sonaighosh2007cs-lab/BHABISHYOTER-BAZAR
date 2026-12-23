@@ -57,8 +57,8 @@ function pickWrongSetOfSize(
  *
  * Truth values are computed mathematically from the actual round state:
  * - Balanced mixture of (T,T), (T,F), (F,T), (F,F) — never predictable!
- * - Bonus announcements (double_profit / opportunity) activate real gameplay bonuses
- *   ONLY when `isTrue === true` and the business is active.
+ * - Market announcements are strictly informational (true/false market hints).
+ *   NO automatic 2x or +50% multiplier bonus is granted from announcements.
  * - Round 2+ mixes in history-based rumors referencing REAL previous-round sales!
  */
 export function generateRoundAnnouncements(params: {
@@ -84,12 +84,10 @@ export function generateRoundAnnouncements(params: {
       'no_sales_three',
       'active_two',
       'active_two',
-      'double_profit',
-      'double_profit',
       'preference',
       'preference',
       'risk_warning',
-      'opportunity',
+      'risk_warning',
       'mysterious',
     ];
     if (lastRound) {
@@ -393,8 +391,8 @@ export function generateRoundAnnouncements(params: {
 
   return {
     announcements,
-    doubleProfitItems,
-    opportunityBonusItems,
+    doubleProfitItems: [],
+    opportunityBonusItems: [],
   };
 }
 

@@ -116,7 +116,7 @@ export const CustomerCrowd: React.FC<CustomerCrowdProps> = ({
       setStage('buy');
       results.forEach((r) => {
         if (r.grossEarnings > 0 && onCoinBurst) {
-          onCoinBurst(r.playerId, r.netDelta);
+          onCoinBurst(r.playerId, r.finalAwardedPoints);
         }
       });
     }, hasAttraction ? 1850 : 1200);
@@ -205,10 +205,10 @@ export const CustomerCrowd: React.FC<CustomerCrowdProps> = ({
             </div>
           )}
 
-          {/* Exclusive Seller 2× Profit badge */}
+          {/* Solo Market Bonus badge */}
           {result.exclusiveBonus && stage === 'buy' && (
             <div className="anim-bubble absolute -top-5 z-40 rounded-lg border-2 border-[#2b1f1a] bg-[#facc15] px-1.5 py-0.5 text-[10px] font-extrabold text-[#2b1f1a] shadow sm:text-xs whitespace-nowrap">
-              একা: ২× লাভ!
+              একা: ×{result.soloMultiplier} বোনাস!
             </div>
           )}
 

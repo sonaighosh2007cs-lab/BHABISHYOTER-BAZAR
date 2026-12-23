@@ -5,6 +5,7 @@ import {
   BASIC_POWERS,
   calculateItemPayout,
   formatMoney,
+  getSoloMultiplier,
   ITEM_ORDER,
   ITEMS,
   SPECIAL_POWER_ORDER,
@@ -23,10 +24,12 @@ interface TutorialModalProps {
 export const TutorialModal: React.FC<TutorialModalProps> = ({ onClose, onStartGame }) => {
   const [step, setStep] = useState(0);
   const [simSellers, setSimSellers] = useState<number>(1);
+  const [simSoloStage, setSimSoloStage] = useState<number>(1);
   const [simItem, setSimItem] = useState<'mishti' | 'mudi' | 'cha'>('mishti');
   const [guessMade, setGuessMade] = useState<'trust' | 'doubt' | null>(null);
 
-  const simPay = calculateItemPayout(simItem, simSellers, 'normal', true);
+  const simPay = calculateItemPayout(simItem, simSellers, 'normal', true, simSoloStage);
+  const simSoloMult = getSoloMultiplier(simSoloStage);
 
   const steps = [
     {
@@ -35,8 +38,36 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ onClose, onStartGa
         <div className="space-y-3.5">
           <p className="text-sm leading-relaxed text-[#4a3529]">
             ৫ জন দোকানদার প্রতি রাউন্ডে গোপনে ১টি ব্যবসা বাছে ও তার <strong>বিনিয়োগ খরচ</strong> দেয়।
-            ব্যবসাটি <strong>চালু</strong> থাকলে এবং আপনি একা হলে <strong className="text-[#0f766e]">২× লাভ</strong>, আর একাধিকজন হলে স্বাভাবিক লাভ সমান ভাগে ভাগ হয়!
+            ব্যবসাটি <strong>চালু</strong> থাকলে এবং আপনি একা হলে{' '}
+            <strong className="text-[#0f766e]">১.৫× / ১.৩× / ১× (Solo Market Bonus)</strong>, আর একাধিকজন হলে স্বাভাবিক লাভ সমান ভাগে ভাগ হয়!
           </p>
+
+          <div className="rounded-xl border-2 border-[#0f766e]/35 bg-[#e6fffa] p-3 text-xs leading-relaxed text-[#134e4a]">
+            <div className="mb-1 font-display text-sm font-bold text-[#0f766e]">
+              Solo Market Bonus (একক বাজার বোনাস)
+            </div>
+            <p>
+              যদি কোনো খেলোয়াড় একাই কোনো একটি পণ্য নির্বাচন করে এবং সেই পণ্য থেকে লাভ করে, তাহলে সে প্রথমবার 1.5x, দ্বিতীয়বার 1.3x এবং এরপর স্বাভাবিক 1x লাভ পাবে। অন্য কেউ একই পণ্য নির্বাচন করলে এই বোনাস কার্যকর হবে না।
+            </p>
+            <div className="mt-2 grid grid-cols-4 gap-1 text-center text-[11px] font-bold">
+              <div className="rounded-lg border border-[#0f766e]/25 bg-white px-1 py-1">
+                <div className="text-[#5c4334]">১ম বার</div>
+                <div className="text-[#0f766e]">1.5x</div>
+              </div>
+              <div className="rounded-lg border border-[#0f766e]/25 bg-white px-1 py-1">
+                <div className="text-[#5c4334]">২য় বার</div>
+                <div className="text-[#0f766e]">1.3x</div>
+              </div>
+              <div className="rounded-lg border border-[#0f766e]/25 bg-white px-1 py-1">
+                <div className="text-[#5c4334]">৩য় বার</div>
+                <div className="text-[#475569]">1x</div>
+              </div>
+              <div className="rounded-lg border border-[#0f766e]/25 bg-white px-1 py-1">
+                <div className="text-[#5c4334]">পরবর্তী সববার</div>
+                <div className="text-[#475569]">1x</div>
+              </div>
+            </div>
+          </div>
 
           <div className="flex flex-wrap justify-center gap-2">
             {(['mishti', 'mudi', 'cha'] as const).map((id) => (
@@ -80,13 +111,40 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ onClose, onStartGa
                 </button>
               ))}
             </div>
+            {simSellers === 1 && (
+              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+                {[
+                  { stage: 1, label: '১ম বার (1.5x)' },
+                  { stage: 2, label: '২য় বার (1.3x)' },
+                  { stage: 3, label: '৩য়+ বার (1x)' },
+                ].map((opt) => (
+                  <button
+                    key={opt.stage}
+                    type="button"
+                    onClick={() => {
+                      marketAudio.playSelect();
+                      setSimSoloStage(opt.stage);
+                    }}
+                    className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                      simSoloStage === opt.stage
+                        ? 'border-[#0f766e] bg-[#0f766e] text-[#fff8ee]'
+                        : 'border-[#2b1f1a]/20 bg-white text-[#4a3529]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="mt-3 text-center font-display text-2xl font-bold text-[#2b1f1a] tabular-nums">
               বিক্রি: {formatMoney(simPay)}
             </div>
             <div className="text-center text-xs text-[#6b4f3f]">
               {simSellers === 1
-                ? 'একা: ২× লাভ বোনাস!'
-                : `স্বাভাবিক লাভ (${formatMoney(ITEMS[simItem].normalProfit)}) ÷ ${toBn(simSellers)} জন`}
+                ? simSoloMult > 1
+                  ? `একা (${simSoloStage === 1 ? '১ম বার' : '২য় বার'}): ${simSoloMult}x Solo Market Bonus!`
+                  : 'একা (৩য় বা পরবর্তী বার): স্বাভাবিক 1x লাভ (কোনো অতিরিক্ত বোনাস নেই)'
+                : `স্বাভাবিক লাভ (${formatMoney(ITEMS[simItem].normalProfit)}) ÷ ${toBn(simSellers)} জন (একা না হওয়ায় বোনাস নেই)`}
             </div>
           </div>
 
@@ -108,7 +166,7 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ onClose, onStartGa
         <div className="space-y-4">
           <div className="rounded-xl border-2 border-[#166534]/35 bg-[#dcfce7] p-3 text-xs font-medium leading-relaxed text-[#14532d] sm:text-sm">
             <strong>র‍্যান্ডম চাহিদা ও ঘোষণা:</strong> প্রতি রাউন্ডে ৫টির মধ্যে মাত্র <strong>২টি ব্যবসা চালু</strong> থাকে (অন্য ৩টিতে বিক্রি নেই = ₹০)।
-            বাছাইয়ের আগে <strong>২টি বাজারের ঘোষণা</strong> আসে—সত্য বা মিথ্যা হতে পারে! সত্যি হলে <strong>দ্বিগুণ লাভ</strong> বা <strong>+৫০% সুযোগ বোনাস</strong> আলাদাভাবে যোগ হয়।
+            বাছাইয়ের আগে <strong>২টি বাজারের ঘোষণা</strong> আসে—সত্য বা মিথ্যা হতে পারে! ঘোষণাগুলো শুধু তথ্যের ইঙ্গিত দেয়, কোনো অতিরিক্ত 2x বা +৫০% বোনাস দেয় না।
           </div>
           <div className="flex items-center gap-3 rounded-xl border-2 border-[#2b1f1a]/15 bg-[#fffaf0] p-3">
             <div className="h-20 w-18 shrink-0">
@@ -153,7 +211,7 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ onClose, onStartGa
               }`}
             >
               {guessMade === 'doubt'
-                ? 'একদম ঠিক! অন্যদের দূরে সরিয়ে একা ২× লাভ নিতেই ব্লাফিং করা হয়!'
+                ? 'একদম ঠিক! অন্যদের দূরে সরিয়ে একা ১.৫×/১.৩× বোনাস লাভ নিতেই ব্লাফিং করা হয়!'
                 : 'সাবধান! মিতালি কিন্তু দারুণ ব্লাফার। খাতায় ওর পুরোনো চাল দেখে বুঝে নিন!'}
             </div>
           )}
@@ -229,7 +287,7 @@ export const TutorialModal: React.FC<TutorialModalProps> = ({ onClose, onStartGa
               <strong>লোডশেডিং:</strong> কোনো ক্ষমতা কাজ করে না।
             </li>
             <li>
-              <strong>পুজোর ভিড়:</strong> মিষ্টি ও ফুল যদি চালু হয়, স্বাভাবিক লাভ দ্বিগুণ!
+              <strong>পুজোর ভিড়:</strong> উৎসবের দিন! সব ব্যবসার লাভ স্বাভাবিক (1x) থাকে।
             </li>
             <li>
               <strong>রাস্তা বন্ধ:</strong> প্রকাশের পর একটি নিষ্ক্রিয় দোকানে ব্যারিকেড দেখানো হয়।

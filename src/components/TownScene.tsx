@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { EventId, ITEM_ORDER, ItemId, ITEMS } from '../types/game';
 import { marketAudio } from '../utils/audio';
+import { NpcVoiceKey, voiceEngine } from '../utils/voice';
 import { SeasonId, SEASONS, WeatherId, WEATHERS } from '../utils/weather';
 import { WeatherCanvas } from './WeatherCanvas';
 
@@ -384,10 +385,11 @@ const WALKER_Y = 324; // Fixed vertical coordinate on upper sidewalk/lane, never
 const CYCLE_Y = 342; // Fixed vertical coordinate for cyclists, never changes
 const VEHICLE_Y = 356; // Fixed vertical coordinate for rickshaw/auto, never changes
 
-const BUMP_DIALOGUES: [string, string][] = [
-  ['আরে ভাই, দেখে চালাও!', 'তুমিই তো সামনে এলে!'],
-  ['ওরে, ব্রেক মারো!', 'দুঃখিত ভাই, ঘণ্টি দিইনি!'],
-  ['একটু আস্তে চালাও!', 'হা হা, ঠিক আছে ভাই!'],
+const BUMP_DIALOGUES: { lines: [string, string]; voices: [NpcVoiceKey, NpcVoiceKey] }[] = [
+  { lines: ['আরে ভাই, দেখে চালাও!', 'তুমিই তো সামনে এলে!'], voices: ['npc_man', 'npc_elder_man'] },
+  { lines: ['ওরে, ব্রেক মারো!', 'দুঃখিত ভাই, ঘণ্টি দিইনি!'], voices: ['npc_elder_woman', 'npc_man'] },
+  { lines: ['একটু আস্তে চালাও!', 'হা হা, ঠিক আছে দিদি!'], voices: ['npc_young_woman', 'npc_man'] },
+  { lines: ['ইশ, ধাক্কা লেগে গেল!', 'সরি বাবা, সাবধানে যাও!'], voices: ['npc_child', 'npc_woman'] },
 ];
 
 type RoadKind = 'walker' | 'cycle' | 'rickshaw' | 'auto';
@@ -395,6 +397,7 @@ type RoadKind = 'walker' | 'cycle' | 'rickshaw' | 'auto';
 interface RoadActor {
   id: number;
   kind: RoadKind;
+  npcVoice: NpcVoiceKey;
   dir: 1 | -1; // 1 = left->right, -1 = right->left
   x: number;
   y: number;
@@ -407,6 +410,16 @@ interface RoadActor {
   passedBump: boolean;
   bubbleText: string | null;
 }
+
+const WALKER_VOICES: NpcVoiceKey[] = [
+  'npc_man',
+  'npc_elder_man',
+  'npc_woman',
+  'npc_elder_woman',
+  'npc_young_woman',
+  'npc_child',
+];
+const DRIVER_VOICES: NpcVoiceKey[] = ['npc_man', 'npc_elder_man'];
 
 const SHIRTS = ['#2563EB', '#EC4899', '#16A34A', '#9333EA', '#EA580C', '#0284C7'];
 const BIKE_FRAMES = ['#0F766E', '#D97706', '#2563EB', '#B91C1C'];
@@ -487,6 +500,7 @@ export const TownScene: React.FC<TownSceneProps> = ({
   const weatherRef = useRef(weather);
   const eventRef = useRef(event);
   const reducedMotionRef = useRef(reducedMotion);
+  const playAmbientBellRef = useRef(playAmbientBell);
   const pointerTargetRef = useRef(0);
   const parallaxXRef = useRef(0);
   const lightningFlashRef = useRef(0);
@@ -513,6 +527,9 @@ export const TownScene: React.FC<TownSceneProps> = ({
   useEffect(() => {
     reducedMotionRef.current = reducedMotion;
   }, [reducedMotion]);
+  useEffect(() => {
+    playAmbientBellRef.current = playAmbientBell;
+  }, [playAmbientBell]);
 
   // Synchronize ambient weather audio (rain & wind) softly; respects mute button
   useEffect(() => {
@@ -587,6 +604,7 @@ export const TownScene: React.FC<TownSceneProps> = ({
       {
         id: nextIdRef.current++,
         kind: 'walker',
+        npcVoice: 'npc_elder_man',
         dir: 1,
         x: 180,
         y: WALKER_Y,
@@ -602,6 +620,7 @@ export const TownScene: React.FC<TownSceneProps> = ({
       {
         id: nextIdRef.current++,
         kind: 'walker',
+        npcVoice: 'npc_young_woman',
         dir: -1,
         x: 920,
         y: WALKER_Y,
@@ -617,6 +636,7 @@ export const TownScene: React.FC<TownSceneProps> = ({
       {
         id: nextIdRef.current++,
         kind: 'cycle',
+        npcVoice: 'npc_man',
         dir: 1,
         x: 340,
         y: CYCLE_Y,
@@ -632,6 +652,7 @@ export const TownScene: React.FC<TownSceneProps> = ({
       {
         id: nextIdRef.current++,
         kind: 'auto',
+        npcVoice: 'npc_man',
         dir: -1,
         x: 1120,
         y: VEHICLE_Y,
@@ -990,6 +1011,7 @@ export const TownScene: React.FC<TownSceneProps> = ({
           list.push({
             id: nextIdRef.current++,
             kind: leftKind,
+            npcVoice: 'npc_man',
             dir: 1,
             x: OFF_LEFT,
             y: VEHICLE_Y,
@@ -1005,6 +1027,7 @@ export const TownScene: React.FC<TownSceneProps> = ({
           list.push({
             id: nextIdRef.current++,
             kind: rightKind,
+            npcVoice: 'npc_elder_man',
             dir: -1,
             x: OFF_RIGHT,
             y: VEHICLE_Y,
@@ -1031,12 +1054,22 @@ export const TownScene: React.FC<TownSceneProps> = ({
         } else if (rightV.x - leftV.x <= 78) {
           leftV.speed = 0;
           rightV.speed = 0;
-          const pair = BUMP_DIALOGUES[Math.floor(Math.random() * BUMP_DIALOGUES.length)];
-          leftV.bubbleText = pair[0];
-          rightV.bubbleText = pair[1];
+          const scenario = BUMP_DIALOGUES[Math.floor(Math.random() * BUMP_DIALOGUES.length)];
+          leftV.npcVoice = scenario.voices[0];
+          rightV.npcVoice = scenario.voices[1];
+          leftV.bubbleText = scenario.lines[0];
+          rightV.bubbleText = scenario.lines[1];
           bumpPhaseRef.current = 'arguing';
           bumpTimerRef.current = 3.8;
           marketAudio.playGentleBump();
+          if (playAmbientBellRef.current) {
+            voiceEngine.speakNpc(scenario.voices[0], scenario.lines[0]);
+            window.setTimeout(() => {
+              if (bumpPhaseRef.current === 'arguing') {
+                voiceEngine.speakNpc(scenario.voices[1], scenario.lines[1]);
+              }
+            }, 950);
+          }
           needsRender = true;
         }
       } else if (bumpPhaseRef.current === 'arguing') {
@@ -1111,6 +1144,10 @@ export const TownScene: React.FC<TownSceneProps> = ({
           list.push({
             id: nextIdRef.current++,
             kind,
+            npcVoice:
+              kind === 'walker'
+                ? WALKER_VOICES[Math.floor(Math.random() * WALKER_VOICES.length)]
+                : DRIVER_VOICES[Math.floor(Math.random() * DRIVER_VOICES.length)],
             dir,
             x: spawnX,
             y,
